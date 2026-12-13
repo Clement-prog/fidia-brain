@@ -1,0 +1,327 @@
+# Fidia Brain — STATE (mémoire de reprise de Brain lui-même)
+
+> Distinct de `/srv/fidia-horizon/STATE.md`. Interdiction absolue (Clément, 12/12/2026) : l'autopilote
+> n'écrit jamais dans `/srv/fidia-horizon` ni dans un autre projet existant ; ce fichier sert donc de relais pour Brain.
+> Dernière mise à jour : 13/12/2026 21:15 Paris — [Claude Code] (Robot Ouvrier, tâche #9)
+
+## 1. Où on en est & prochaine étape exacte
+
+**Prochaine étape exacte :** après le redémarrage automatique de `fidia-brain` par le robot, ouvrir
+https://fidia.cloud/brain/ → espace `📁 demo-autopilote` → 🧪 Atelier → « 🧪 Essai de modèle (bac à sable isolé) » →
+moteur `codex` (modèle vide = gpt-6.3-astra), sujet `essai-court`, consigne « Ajouter une fonction de test triviale et
+son test » → « 🧪 Lancer l'essai » (hors 23:25–01:20) ; vérifier que `/srv/sandboxes/demo-autopilote-…` apparaît, que
+`/srv/projects/demo-autopilote` reste inchangé (`git -C /srv/projects/demo-autopilote status` et `branch -a`), puis
+lire le rapport et le .patch. Premier essai réel : il n'a été vérifié qu'avec le faux moteur.
+
+Ensuite : 📦 importer un .zip réel d'Oral Trainer dans son Atelier et vérifier l'inventaire, le comparatif et l'avis
+de l'IA ; ne cliquer « 📋 Créer une mission » qu'après relecture.
+
+Ensuite (inchangé) : espace `📁 oral-trainer` → onglet
+🤖 Robot Ouvrier : relire la mission #7 « Voix partagée, profils (Clément par défaut) et liens relatifs pour le relais
+/oral/ » (1h, ⏳ Tâche longue), puis « ▶ Lancer le robot sur ce projet » (hors 23:25–01:20). Attention : Oral Trainer a
+8 fichiers modifiés non enregistrés (`STATE.md`, `oral_trainer/server.py`, `tests/…`, `web/app.js`, venus d'une autre
+session) ; le robot les inclurait dans son commit. Les enregistrer ou les écarter avant de lancer.
+Décisions toujours en attente : (a) garder ou supprimer `/srv/projects/demo-autopilote` ; (b) installer ou non
+`ops/fidia-brain-runner.service` (écrit dans `/etc`).
+
+### Livré — 🧪 Essai de modèle, bac à sable isolé sur copie locale Git `brain-model-trial-1.0` (13/12/2026)
+- [x] `autopilot/model_trial.py` : copie `git clone --local --no-hardlinks` (jamais `git worktree` : le `.git` d'origine
+      n'est jamais écrit ; objets copiés, pas partagés) dans `/srv/sandboxes/<projet>-<modele>-<AAAAMMJJ-HHMMSS>`
+      (`Config.trials_root`, surchargeable par `BRAIN_SANDBOXES`), depuis la branche du projet ; lien « origin » retiré ;
+      branche `essai/<modele>/<sujet>` (noms nettoyés, `git check-ref-format`). Refus : projet protégé (403), créneau
+      23:25–01:20 ou trop proche (409), un seul essai à la fois (verrou `/srv/sandboxes/.essai.lock`, 409), moteur
+      inconnu / non installé, modèle imposé à un moteur sans `{model}`, racine des bacs à sable recoupant le projet.
+- [x] Garde-fous : enveloppe habituelle (`sandbox.run`, nouveau paramètre `properties`) avec copie seule inscriptible,
+      `data/`, `.git` de la copie, projet d'origine et dossier de rapport en `ReadOnlyPaths` ; `InaccessiblePaths` sur
+      `/run/systemd/private` et `/run/dbus/system_bus_socket` (vérifié en réel : `systemctl` → « Failed to connect to
+      bus ») ; `SocketBindDeny=any` posé MAIS non appliqué par systemd 255 sur ce serveur (vérifié : un port fixe reste
+      liable) ; `PORT=0`, `HOST=127.0.0.1`, `BRAIN_ESSAI=1`. Hors enveloppe : `data/` en 0444/0555 + empreintes SHA-256.
+      Contrôle après le moteur : empreinte de l'origine (HEAD, branche, références, fichiers, config Git), `data/`,
+      branche et HEAD de la copie (commit du modèle interdit) → statut « ⛔ refusé », aucun .patch.
+- [x] Restitution dans `/srv/sandboxes/rapports/<nom>/` : `RAPPORT.md` (résultat, tests avant / après résumés,
+      différences clés +/−, commande `git apply --check` puis `git am`), `essai.patch` (`git format-patch --binary`),
+      `essai.json`, `moteur.log`, `tests.log`. Statuts : réussi · tests en échec · aucune modification · refusé ·
+      échec du moteur · délai dépassé · interrompu (verrou libre alors que « en cours ») · erreur.
+- [x] API : `GET api/essais?project=`, `GET api/essais/doc?project=&name=&what=patch|rapport|moteur|tests`,
+      `POST api/essais/start` (contrôles immédiats, travail dans un fil séparé), `POST api/essais/remove-clone`.
+      CLI : `./brain essai <projet> "<consigne>" [--moteur] [--modele] [--sujet] [--delai] [--sans-tests-avant]`,
+      `./brain essais [projet]`, `./brain essai-nettoyer <projet> <nom>`.
+- [x] Interface : bloc « 🧪 Essai de modèle (bac à sable isolé) » dans l'Atelier des projets (moteur, modèle si
+      possible, sujet, consigne ; cartes avec tests, fichiers, 📄 rapport, 🩹 .patch, ⬇️ téléchargement, 🧹 suppression
+      de la copie) ; JavaScript vérifié par `node --check`. Guide : rubrique 🧪 + lexique « 🩹 Fichier .patch » en
+      section 0, section 22, aide-mémoire. `PROJECT.md` : architecture mise à jour.
+- [x] Tests : **223 verts** (23 nouveaux, `tests/test_model_trial.py`, dont 2 dans l'enveloppe systemd réelle :
+      `data/` refusé même pour root, copie inscriptible ; et le serveur HTTP réel).
+- [ ] Non vérifié : un essai avec un vrai moteur d'IA ; l'écran dans un vrai navigateur ; la création réelle de
+      `/srv/sandboxes` (impossible depuis l'enveloppe du robot, le service `fidia-brain` tourne en root sans restriction).
+
+### Livré — import sécurisé d'archives .zip & comparaison de projet `brain-zip-import-1.0` (13/12/2026)
+- [x] `autopilot/zip_import.py` : contrôle du sommaire SANS écriture (chemin absolu, `..`, barre oblique inverse,
+      caractères de contrôle, lien symbolique, fichier spécial, entrée chiffrée ou en double → refus) ; plafonds 50 Mo
+      compressé, 200 Mo décompressé, 5 000 fichiers ; zip bomb : taux > 100:1 sur un fichier > 1 Mo, ou > 50:1 global
+      au-delà de 10 Mo ; `.git`, `__pycache__`, `node_modules`, `__MACOSX` ignorés.
+- [x] Décompression dans `var/imports/<projet>/<AAAAMMJJ-HHMMSS>-<nom>/contenu/` seulement : octets comptés à l'écriture
+      (taille annoncée mensongère, CRC faux → refus 422), `O_EXCL | O_NOFOLLOW`, fichiers en 0644 (jamais exécutables),
+      contrôle du chemin réel ; tout ou rien (dossier partiel effacé). Aucun fichier de l'archive n'est exécuté.
+- [x] Inventaire (`inventaire.json`) : arborescence, tailles, SHA-256, types (« HTML autonome », « tests présents »,
+      « projet Python », « scripts — jamais lancés »…) ; dossier racine unique retiré. Comparaison identique / modifié
+      (+lignes / −lignes, extrait de diff) / nouveau / absent ; avis d'une IA sans outils (`run_space_engine(free=True)`),
+      repli sur un avis automatique si l'IA échoue ou si l'espace est occupé. Table `zip_imports` dans `var/brain.sqlite`.
+- [x] Actions : « 📋 Créer une mission » (consigne + durée estimée par règles, une seule par import, projets seulement) ;
+      « 🚀 Nouveau projet depuis l'archive » (`create_project` = dossier + `git init`, copie, commit « import initial » ;
+      `PROJECT.md`/`STATE.md`/`AGENTS.md`/`CLAUDE.md` de l'archive rangés dans `docs/import/originaux/`, `.gitignore`
+      fusionné, `docs/import/INVENTAIRE.md` ; retour arrière complet en cas d'échec).
+- [x] API : `POST api/imports/archive?project=…&engine=…` (corps brut, en-tête `X-Filename`, 50 Mo, avant la limite JSON
+      de 3 Mo), `GET api/imports?project=…`, `POST api/imports/mission`, `POST api/imports/new-project` ; 403 sur Fidia
+      Horizon, 409 pendant 23:25–01:20 ; Chat Généraliste : import possible, action 🚀 seule.
+- [x] CLI : `./brain import-zip <projet> <fichier.zip> [--sans-ia] [--moteur M] [--mission] [--nouveau-projet ID]`.
+      Vérifié en réel (dossier isolé sous `var/tests`) : import, mission #2 (30 min), projet créé avec commit « import
+      initial » ; zip bomb de 5 Mo refusée (1025:1, code 2).
+- [x] Interface : bloc « 📦 Importer une archive (.zip) » dans l'Atelier (bouton « 📦 Importer une archive », pastilles de
+      types, compteurs colorés, liste des fichiers différents, arborescence, avis, 2 boutons) ; JavaScript vérifié par
+      `node --check`. Guide : rubrique 📦 + lexique « Archive importée » en section 0, section 21, aide-mémoire.
+- [x] Tests : **200 verts** (24 nouveaux, `tests/test_zip_import.py`). `tests/test_scope_guard.py` : le test d'enveloppe
+      crée désormais son dossier sous `var/tests` (il échouait quand la suite tourne dans l'enveloppe du robot, `var/` verrouillé).
+- [ ] Non vérifié : import depuis un vrai navigateur (Chromium non lancé dans cette mission) et avis d'une vraie IA
+      (seuls le faux moteur et le repli automatique sont testés).
+
+### Livré — durée des missions, espace Brain, diagnostic, assistant de formulation & voix `brain-voice-diag-1.0` (12/12/2026)
+- [x] **Durée estimée** (`autopilot/estimate.py`) : 5 tranches `5-10 min` · `10-15 min` · `30 min` · `1h` · `+1h` + phrase
+      de justification (périmètre, tests, redémarrage) ; estimation par règles immédiate, avis de Claude sans outils
+      (`POST /api/autopilot/estimate`, `ai: true`, repli sur les règles). File migrée sans perte (colonnes
+      `duration_est`, `duration_why`, `long_task`). Badge sur chaque mission, ✏️ Modifier (missions en attente ou bloquées),
+      `./brain add-task … --duree 1h --tache-longue`.
+- [x] **⏳ Tâche longue** : délai du moteur 30 min → 1 h, 1h → 2 h, +1h → 4 h (jamais sous le délai normal), tests ≥ 30 min,
+      toujours borné une minute avant 23:25 (reprise après 01:20).
+- [x] **Espace `🧠 fidia-brain`** (« Fidia Brain — Console & Autopilote », `/srv/fidia-brain`, branche `master`,
+      `app_url: https://fidia.cloud/brain/`, `self_project: true`) : Atelier en lecture seule ; robot limité à
+      `app.py`, `index.html`, `autopilot/`, `static/`, `tests/`, `voice_service.py`, `user_profiles.py`, `users.yaml`,
+      `GUIDE_UTILISATION.md`, `STATE.md`, `PROJECT.md` ; `.git`, `var/`, `projects.yaml`, `ops/`, `history/` verrouillés
+      dans l'enveloppe (vérifié en enveloppe réelle : écriture refusée dans `var/`, `.git`, `projects.yaml`, Horizon ;
+      acceptée dans `var/tests`) ; dossier propre exigé ; pas de match ni d'apport ; `/srv/fidia-brain` reste protégé
+      pour tous les autres projets. Après mission validée touchant `app.py` / `index.html` / `autopilot/` :
+      `nohup sh -c 'sleep 3 && systemctl restart fidia-brain' >/dev/null 2>&1 &`, reporté après 01:20 si besoin.
+- [x] **🩺 Diagnostic** (`autopilot/diagnostic.py`, `GET /api/diagnostic`, `?tests=0`) : lecture seule stricte (file en
+      SQLite `mode=ro`, Git sans verrou, tests en enveloppe disque entier verrouillé, 45 s, cache mémoire 5 min).
+      Vérifié en réel en 3,7 s : 🟠 (fichiers non enregistrés), tests demo-autopilote et oral-trainer ✅, port 8765 sur
+      127.0.0.1, 3 services actifs. Boutons 🔄 Relancer, 📋 Copier le rapport, 🛠️ Créer une mission de correction.
+- [x] **✨ M'aider à formuler** (`autopilot/prompt_helper.py`, `POST /api/prompt-helper`, modes chat / atelier / mission) :
+      Gemini sans outils dans `var/chat-libre` (resté vide). Vérifié en réel : idée dictée en vrac → mission
+      « Ajouter l'export PDF du débriefing… » avec les 3 rubriques et 30 min (30 s). Boutons ✅ Utiliser ce prompt,
+      🎙️ Ajuster à la voix ; refus pendant 23:25–01:20.
+- [x] **Voix partagée** : `voice_service.py` (nettoyage Markdown / emojis / code, découpage en phrases, `POST /api/voice/speak`),
+      `static/voice-widget.js` (🎙️ Parler, 🎧 Discussion vocale continue avec détection de silence, ⏹️ Interrompre ;
+      voix du navigateur, rien n'est envoyé dehors). Réutilisable tel quel par Oral Trainer.
+- [x] **Profils** : `user_profiles.py` + `users.yaml` (Clément / Clem par défaut = clés et moteurs du serveur ; autres
+      profils : modèle par défaut et clé dédiée par NOM de variable d'environnement, jamais en clair).
+- [x] **Liens relatifs** : `API_BASE` et les 3 anciens calculs `/brain/api` déduits de l'adresse de la page,
+      `static/voice-widget.js` relatif, `/brain` → 301 `/brain/`, route `…/static/<nom>` (noms simples, extensions connues).
+- [x] Guide : section 0 (nouvelle rubrique « ✨ Formuler, parler, estimer, vérifier », carte 🧠 fidia-brain, lexique
+      ⏳ Tâche longue) + sections 17 à 20 et aide-mémoire. `PROJECT.md` de Brain créé ; `__pycache__/app.cpython-312.pyc`
+      retiré du suivi Git (déjà ignoré).
+- [x] Tests : **176 verts** (34 nouveaux, `tests/test_voice_diag.py`). Chromium 1 440 / 390 px : 0 erreur JavaScript,
+      aucun débordement, diagnostic, estimation et case ⏳ vérifiés. `fidia-brain` redémarré à 17:02 Paris.
+- [x] Mission #7 placée dans la file d'oral-trainer (non lancée) : adoption de la voix, des profils et des liens relatifs.
+- [ ] Non vérifié : dictée et discussion vocale avec un vrai micro (impossible en navigateur sans tête) — à tester par
+      Clément sur Chrome ; une vraie mission du robot sur `fidia-brain` avec redémarrage réel.
+
+### Livré — guide intégré & accès aux applications `brain-guide-1.0` (12/12/2026)
+- [x] Bouton « 📖 Guide d'utilisation » (barre du haut) → fenêtre en cartes, fermée par ✕, Échap ou clic à côté (en plein
+      écran sur mobile : ✕ ou Échap). Contenu = section 0 de `GUIDE_UTILISATION.md`, entre les balises
+      `guide-integre:debut / fin`, lu à chaque ouverture via `GET /api/guide` (`autopilot/guide.py`) : un seul texte.
+      Parcours en 3 étapes, rôle des 4 espaces avec « Comment demander (exemples de prompts à copier) » (✅ À faire avec
+      bouton 📋 Copier / ❌ À éviter avec la raison), lexique (Mission, Jauge de carburant, Match entre IA, Carnet de bord,
+      Apport). L'ancienne rubrique « Les mots de Brain » renvoie à la section 0.
+- [x] `app_url` / `app_label` (défaut « 🌐 Ouvrir l'interface du projet ») : registre, `./brain create-project --app-url
+      --app-label`, `POST /api/autopilot/projects`, exposés par `/api/spaces`. En-tête d'un projet : « 🌐 Ouvrir
+      l'application » (nouvel onglet, `rel=noopener`) + ✏️, sinon « 🔗 Définir l'URL de l'interface ».
+      `POST /api/autopilot/app-url` : projets seulement (403 Horizon, 400 autres espaces), `http(s)://` uniquement, sans
+      identifiants, espaces ni caractères spéciaux, 300 caractères ; copie du registre dans `var/` ; adresse vide = retrait.
+- [x] `oral-trainer` : `app_url: https://fidia.cloud/oral/` (décision de Clément) ; l'inscription d'oral-trainer dans
+      `projects.yaml` est désormais commitée. Le relais `/oral/` n'existe pas encore (réponse 401 du mot de passe général).
+- [x] Tests : 142 verts (11 nouveaux : `GuideTest`, `AppUrlTest`, `RealRegistryTest`). Chromium 1 440 / 390 px : guide,
+      Échap, boutons par espace, refus de `javascript:` affiché ; aucune autre erreur. `fidia-brain` redémarré à 14:02.
+
+### Livré — vocabulaire clair, Atelier & veille des modèles `brain-clarity-1.0` (12/12/2026)
+- [x] Décision de Clément (12/12) : l'ancienne console Horizon (radar, dépôt, RAG, plan à 3 voix, IA pouvant agir sur
+      Horizon) est conservée telle quelle comme espace séparé `horizon-console` « 🛠️ Console Horizon (historique) » ;
+      ses fils (9 messages) y ont été migrés une seule fois (`chat_meta.general_vers_console`).
+- [x] `general` = « 💬 Chat Généraliste (Réflexion libre) » : prompt conversationnel pur, Gemini par défaut (Claude, Codex
+      au choix), aucun fichier injecté ; moteur dans l'enveloppe, dossier vide `var/chat-libre`, aucun chemin en écriture
+      hors dossiers internes du moteur, outils retirés (Claude `--tools ""`, Codex `--sandbox read-only`). Vérifié en réel :
+      Gemini et Claude répondent, Claude confirme n'avoir aucun outil, `var/chat-libre` reste vide.
+- [x] Vocabulaire et mini-exemples : « 🧪 Atelier (Tester, documenter & cadrer) », « 🤖 Robot Ouvrier (Exécution
+      automatique) », « 🔒 Fidia Horizon (Lecture seule — Vitrine protégée) », mission / jauge de carburant / match /
+      carnet de bord ; tiroir « ⚙️ Réglages & Système » (modèles, statistiques, radar) ; messages de `./brain` alignés.
+      Boutons « 🚀 Transformer en nouveau projet » (Chat Généraliste, avec la conversation ou un apport comme note d'origine)
+      et « 📋 Envoyer en mission au Robot Ouvrier » (projet).
+- [x] Apports (`autopilot/apports.py`) : analyse sans écriture (pré-contrôle par empreinte et recouvrement des sections,
+      puis avis JSON d'une IA sans outils : verdict / existant cité / plan ou angles) ; « ✅ Intégrer » = `docs/apports/`,
+      ligne au journal de STATE.md, mission créée, commit sur la branche du projet ; refusé sur Horizon (403), hors projet,
+      robot actif ou dossier non propre ; tout est annulé si une étape échoue.
+- [x] Veille des modèles (`autopilot/models.py`, `./brain check-models [--sans-test] [--appliquer moteur=modèle]`) :
+      catalogues réels (`agy models`, `~codex/.codex/models_cache.json`, modèle Claude lu dans une réponse JSON),
+      recommandation = même famille plus récente ou remplaçant officiel, jamais de retour en arrière ; application testée
+      avant et après, sauvegarde dans `var/`, retour automatique. Planification interne au service (lundi 10:00 Paris,
+      rattrapage après 8 jours, jamais 23:25–01:20) : aucune écriture dans `/etc`. Vérifié en réel : claude-opus-5-5,
+      gpt-6.3-astra (absent du catalogue local, plus ancien que lui : pas de recommandation), gemini-4-neon-high.
+- [x] Tests : 131 verts (dont 36 nouveaux : `test_web_console.py` étendu, `tests/test_models_check.py`) ; tous les dossiers
+      de test sous `var/tests` (plus rien dans /tmp) ; preuve en enveloppe réelle que le Chat Généraliste ne peut créer
+      aucun fichier. Chromium 1 440 / 390 px : 0 erreur JavaScript.
+- [x] `fidia-brain` redémarré à 13:46 Paris (aucun échange en cours).
+- [ ] Non vérifié en réel : une analyse puis une intégration d'apport dans `oral-trainer` (laissée à Clément, écrit dans le projet).
+
+### Livré — console web multi-projets `brain-cockpit-1.0` (12/12/2026)
+- [x] Espaces de travail : `general` (chat historique, droits et prompt inchangés), chaque projet de `projects.yaml`,
+      `fidia-horizon` protégé en lecture seule (`autopilot/webconsole.py`).
+- [x] Conversations cloisonnées par espace dans `var/brain.sqlite` (tables `chat_threads`, `chat_messages`, `chat_active`) ;
+      un fil d'un autre espace est refusé ; « Nouveau fil » / Relais ferment le fil sans rien supprimer ; l'ancien
+      `history/chat_history.json` est repris une seule fois dans `general` (fichier laissé en place ; 9 messages repris).
+- [x] Chat projet : contexte `PROJECT.md` + `STATE.md` + `REFERENTIEL_PEDAGOGIQUE.md` (12 000 car. chacun) ; moteur dans
+      l'enveloppe systemd (écriture = `allowed_paths` seulement, `.git` verrouillé) ; espace protégé : aucun chemin du dépôt
+      en écriture, enveloppe obligatoire. Refus si le runner traite ce projet, et pendant le créneau 23:25–01:20.
+      État « occupé » par espace (un chat projet ne bloque plus les autres espaces).
+- [x] API : `GET /api/autopilot/status`, `GET /api/autopilot/projects/<id>`, `POST /api/autopilot/{control, projects,
+      tasks, compete, compete-accept, compete-abandon, advise}` — réutilisent `cli.cmd_start/cmd_stop`, `Queue`,
+      `create_project`, `compete.accept/abandon`, `metrics.advise` ; écriture refusée (403) sur l'espace protégé.
+      Duel lancé en unité systemd transitoire `fidia-brain-compete-*` (survit à un redémarrage de la console ;
+      journal `var/logs/compete-<projet>-t<n>.log`).
+- [x] `index.html` : barre « Espace de travail » (pastille, dossier cible, 🔒 Lecture seule), onglets « 💬 Atelier » /
+      « 🤖 Autopilote, Tâches & Compétition », sélecteur de fil, rafraîchissement 7 s si runner ou duel actif.
+      Vérifié dans Chromium 1 440 / 390 px : 0 erreur JavaScript.
+- [x] 95 tests verts (`python3 -m unittest discover -s tests`), dont 24 nouveaux (`tests/test_web_console.py`).
+- [x] `fidia-brain` redémarré à 12:36 Paris (aucun chat en cours) ; endpoints vérifiés en réel.
+- [ ] Non vérifié en réel : un chat projet complet avec un vrai moteur et un duel lancé depuis la console (à faire par Clément).
+
+### Livré — orchestration multi-moteurs `brain-orchestra-1.0` (12/12/2026)
+- [x] 3 moteurs dans `projects.yaml` : Claude, Codex (`-m gpt-6.3-astra`, `--config approval_policy="never"`,
+      `--skip-git-repo-check`), Gemini CLI 1.5.23 (`agy`, prompt NDJSON / réponse « result », format repris de `app.py`).
+      Repli par défaut claude → codex → gemini.
+- [x] `./brain check-engines [--ping]` : vérifié en réel, les 3 moteurs répondent « OK » dans l'enveloppe systemd.
+- [x] Relais `STATE.md` : bloc « ### Relais — tâche #N » exigé du moteur + bloc factuel tenu par le runner (marqueurs,
+      8 derniers) ; reprise après quota avec le travail partiel injecté dans le prompt du moteur suivant.
+- [x] `./brain compete` (worktrees dans `/srv/projects/.brain-worktrees`, enveloppe, garde-fou, verify_cmd, arbitre
+      anonymisé ou grille objective, mémoire totale 4000M partagée), `compete-accept` (fusion + re-vérification +
+      nettoyage), `compete-abandon`. Vérifié en réel : demo-autopilote #2, Claude vs Codex arbitré par Gemini,
+      gagnant Codex fusionné (commit `a2f6f69`).
+- [x] `./brain advise` + `var/metrics.json` (réussite 1er essai, durée, quotas, duels ; le choix humain fait foi).
+- [x] 71 tests (`python3 -m unittest discover -s tests`), dont 33 nouveaux (faux moteurs ; 1 compétition dans l'enveloppe réelle).
+
+### Livré — autopilote `brain-autopilot-1.0` (12/12/2026)
+- [x] Registre des univers projet `projects.yaml` (defaults, moteurs, 10 zones protégées, projets).
+- [x] `./brain create-project` : dossier `/srv/projects/<id>`, Git (`main` + branche `brain/<id>`), PROJECT.md, STATE.md,
+      AGENTS.md, CLAUDE.md (`@AGENTS.md`), test de démarrage, inscription au registre, première file de tâches.
+- [x] File de tâches persistante SQLite (`var/brain.sqlite`, hors Git) ; runner à contexte frais (`autopilot/runner.py`).
+- [x] Quotas / débit : détection (Claude, Codex, 429, 529), heure de reprise lue dans le message sinon backoff
+      5 → 60 min, repli moteur claude → codex, pause enregistrée en base (survit au redémarrage du runner).
+- [x] Contrat de preuve : `verify_cmd` (projet ou tâche) obligatoire avant validation ; 3 tentatives puis « bloquée ».
+- [x] Garde-fou : enveloppe `systemd-run` (disque en lecture seule sauf `allowed_paths` + dossiers internes du moteur,
+      `.git` verrouillé, /tmp privé, MemoryMax 2500M) + contrôle après chaque cycle (fichiers hors `allowed_paths`,
+      dépôts protégés, branche). Contrôle sans verrou Git : l'index de Horizon n'est jamais réécrit.
+- [x] Un seul worker (verrou `var/runner.lock`) ; créneau sacré 23:25–01:20 Paris respecté (aucune tâche ne déborde dessus).
+- [x] `GUIDE_UTILISATION.md` ; 38 tests (`python3 -m unittest discover -s tests`), dont 4 dans l'enveloppe réelle.
+- [x] Vérification réelle : projet `demo-autopilote`, tâche #1 traitée par Claude dans l'enveloppe, tests verts,
+      commit `97d9f0b` sur `brain/demo-autopilote` ; `./brain start` / `./brain stop` vérifiés.
+- [x] Console web : pilotage de l'autopilote ajouté le 12/12/2026 (`brain-cockpit-1.0`, voir ci-dessus).
+
+## 2. Journal
+- 12/12/2026 10:30 [Claude Code] Autopilote livré (voir § 1). Aucun fichier de `/srv/fidia-horizon` ni d'un autre projet
+  modifié ; `app.py`, `index.html`, `fidia-brain.service` inchangés. Seule création hors de Brain : `/srv/projects/`.
+
+- 12/12/2026 11:05 [Claude Code] Orchestration multi-moteurs livrée (`brain-orchestra-1.0`, voir § 1). Aucune écriture
+  dans `/srv/fidia-horizon` (ses fichiers modifiés datent du 08/12 et du 11/12, hors de cette session) ; `app.py` inchangé.
+
+- 12/12/2026 12:45 [Claude Code] Console web multi-projets livrée (`brain-cockpit-1.0`, voir § 1). Aucune écriture dans
+  `/srv/fidia-horizon` ni dans `/srv/projects/*` (seule création de base : fil vide de l'espace `oral-trainer` dans
+  `var/brain.sqlite`) ; `projects.yaml` (ajout d'oral-trainer, antérieur) laissé tel quel, non commité.
+
+- 12/12/2026 13:50 [Claude Code] `brain-clarity-1.0` livré (voir § 1). Aucune écriture dans `/srv/fidia-horizon` ni
+  dans `/srv/projects/*` ; écritures réelles limitées à `var/` (base, `models_status.json`, `chat-libre/` vide) ;
+  `projects.yaml` (ajout d'oral-trainer, antérieur) toujours non commité.
+
+- 12/12/2026 14:10 [Claude Code] `brain-guide-1.0` livré (voir § 1). Écritures : dépôt Brain et `var/` (copie du registre)
+  seulement ; ni `/etc/caddy` ni Oral Trainer modifiés (relais et écoute locale = prochaine étape).
+
+- 12/12/2026 17:20 [Claude Code] `brain-voice-diag-1.0` livré (voir § 1). Écritures : dépôt Brain, `var/` (copies du
+  registre et d'`index.html`, base migrée, mission #7 d'oral-trainer) ; rien dans `/srv/fidia-horizon` ni dans
+  `/srv/projects/*` ; ni `/etc` ni Caddy modifiés (le relais `/oral/` existait déjà).
+
+- 13/12/2026 12:30 [Claude Code] (Robot Ouvrier, tâche #8) `brain-zip-import-1.0` livré (voir § 1). Écritures : dépôt
+  Brain seulement (`autopilot/zip_import.py`, `autopilot/webconsole.py`, `autopilot/cli.py`, `app.py`, `index.html`,
+  `tests/`, guide, `PROJECT.md`, `STATE.md`) ; essais dans `var/tests` effacés ; aucun service redémarré, aucun commit.
+
+### Relais — tâche #8
+- **Fait** : import sécurisé d'archives .zip (contrôle, décompression bornée dans `var/imports/`, inventaire, comparaison,
+  avis d'IA sans outils, mission, nouveau projet avec commit « import initial »), route HTTP, bouton de l'Atelier,
+  commande `./brain import-zip`, guide (section 0 + section 21). Vérifié par les tests et un essai réel de la CLI.
+- **Fichiers touchés** : `autopilot/zip_import.py` (nouveau), `autopilot/webconsole.py`, `autopilot/cli.py`, `app.py`,
+  `index.html`, `tests/test_zip_import.py` (nouveau), `tests/test_scope_guard.py`, `GUIDE_UTILISATION.md`, `PROJECT.md`, `STATE.md`.
+- **Tests** : `python3 -m unittest discover -s tests` → `Ran 200 tests … OK` (code 0) ; `node --check` du JavaScript → 0.
+- **Points d'attention** : la route d'envoi est `api/imports/archive` (corps brut) et doit rester AVANT la limite JSON de
+  3 Mo et avant la route `…/upload` de `do_POST` ; le contenu décompressé reste dans `var/imports/` (pas de purge
+  automatique : à prévoir) ; l'avis de l'IA tourne en arrière-plan avec `claim_space` (si l'espace est occupé : avis
+  automatique, sans IA) ; la mission pointe vers le dossier `var/imports/…/contenu` (lisible par le robot, jamais exécuté).
+  Non vérifiés : vrai navigateur, vraie IA.
+- **Prochaine étape exacte** : dans la console, espace `📁 oral-trainer` → 🧪 Atelier → « 📦 Importer une archive » avec un
+  .zip réel, puis vérifier l'inventaire, le comparatif et l'avis (hors 23:25–01:20).
+
+- 13/12/2026 21:15 [Claude Code] (Robot Ouvrier, tâche #9) `brain-model-trial-1.0` livré (voir § 1). Écritures : dépôt
+  Brain seulement (`autopilot/model_trial.py`, `config.py`, `sandbox.py`, `webconsole.py`, `cli.py`, `app.py`,
+  `index.html`, `tests/test_model_trial.py`, guide, `PROJECT.md`, `STATE.md`) ; essais dans `var/tests` ; aucun
+  service redémarré, aucun commit, `/srv/sandboxes` non créé.
+
+### Relais — tâche #9
+- **Fait** : bac à sable « 🧪 Essai de modèle » (copie `git clone --local --no-hardlinks` dans `/srv/sandboxes/`,
+  branche `essai/<modele>/<sujet>`, `data/` en lecture seule, aucun accès à systemctl, tests avant / après, commit
+  sur la branche d'essai, `RAPPORT.md` + `essai.patch`), API, CLI, bloc de l'Atelier, guide (section 0 + section 22).
+  Vérifié par les tests (faux moteur, enveloppe systemd réelle, serveur HTTP réel).
+- **Fichiers touchés** : `autopilot/model_trial.py` (nouveau), `autopilot/config.py`, `autopilot/sandbox.py`,
+  `autopilot/webconsole.py`, `autopilot/cli.py`, `app.py`, `index.html`, `tests/test_model_trial.py` (nouveau),
+  `GUIDE_UTILISATION.md`, `PROJECT.md`, `STATE.md`.
+- **Tests** : `python3 -m unittest discover -s tests` → `Ran 223 tests … OK` (code 0) ; `node --check` du JavaScript → 0.
+- **Points d'attention** : (1) `SocketBindDeny=any` n'est PAS appliqué par systemd 255 ici (vérifié) : la protection
+  réelle des ports = arrêt de tous les processus de l'enveloppe en fin d'essai + consigne ; un port de production déjà
+  occupé ne peut de toute façon pas être repris. (2) L'essai tourne dans un fil du service : un redémarrage de
+  `fidia-brain` l'interrompt (affiché « ⚠️ interrompu », la copie reste). (3) Seul le dernier commit du projet est
+  copié (fichiers non enregistrés absents, signalé dans le rapport). (4) Pas de purge automatique de `/srv/sandboxes`
+  (bouton 🧹 / `./brain essai-nettoyer`). (5) Les routes `/essais` et `/essais/doc` de `do_GET` sont placées avant les
+  correspondances larges (`history`, `status`, `audit`) : à garder ainsi. (6) Le verrou d'essai est indépendant de
+  celui du Robot Ouvrier (les deux peuvent tourner en même temps, mémoire plafonnée par `memory_max`).
+- **Prochaine étape exacte** : dans la console, espace `📁 demo-autopilote` → 🧪 Atelier → « 🧪 Essai de modèle » →
+  moteur codex, consigne courte → vérifier rapport, .patch et projet d'origine inchangé (hors 23:25–01:20).
+
+## 3. Parking lot
+- 🧪 Essais : purge automatique des copies de `/srv/sandboxes` de plus de 14 jours (rapports et .patch conservés).
+- 🧪 Essais : « 📋 Créer une mission depuis ce .patch » (le Robot Ouvrier l'applique et le valide par les tests).
+- 🧪 Essais : lancer le même essai sur 2 modèles et comparer les .patch côte à côte (pont avec le Match entre IA).
+- 🧪 Essais : blocage effectif des ports (espace réseau privé avec relais vers les API des moteurs) si systemd ne
+  sait pas appliquer `SocketBindDeny`.
+- Notification (e-mail / Hermes) quand une tâche passe « bloquée » ou qu'une alerte du garde-fou est levée.
+- `./brain add-tasks --fichier taches.yaml` pour charger un lot de tâches d'un coup.
+- Réveil plus rapide sur `./brain stop` quand la file est vide (aujourd'hui jusqu'à 60 s).
+- Conseiller → runner : choisir automatiquement le moteur conseillé par catégorie (aujourd'hui : ordre fixe du projet).
+- `./brain compete --auto` : lancer d'office un duel quand le conseiller l'estime utile (aujourd'hui : manuel).
+- Console : graphique des métriques par moteur et par catégorie (aujourd'hui : compteurs texte).
+- Atelier : accepter aussi PDF / Word dans les apports (extraction de texte) ; aujourd'hui .md, .txt, .csv, .json.
+- Veille des modèles : notification (Hermes / e-mail) quand un nouveau modèle est conseillé.
+- Guide intégré : recherche plein texte et lien direct vers une carte (ex. `#guide/projets`).
+- `app_url` : petit indicateur « application joignable / injoignable » à côté du bouton 🌐.
+- Chat Généraliste : recherche web facultative (aujourd'hui : connaissances du modèle seulement, par conception).
+- Console : choix des moteurs et de l'arbitre d'un duel par menus plutôt que par saisie libre.
+- Voix : synthèse vocale côté serveur (voix française plus naturelle) si la voix du navigateur déçoit.
+- Diagnostic : planification hebdomadaire avec notification si 🔴 ; historique des relevés.
+- ✨ Assistant : mémoriser les propositions retenues pour affiner le style des missions.
+- Profils : sélection du profil dans l'interface (aujourd'hui : Clément par défaut, paramètre `user` de l'API).
+- 📦 Imports : purge automatique des dossiers `var/imports/` de plus de 30 jours (aujourd'hui : conservés).
+- 📦 Imports : aperçu côte à côte d'un fichier modifié (diff lisible dans la console) et accepter aussi `.tar.gz`.
+- 📦 Imports : « intégrer directement les fichiers nouveaux » sans passer par le robot (copie + commit, après accord).
+
+## Relais inter-moteurs (tenu par le runner — ne pas effacer les marqueurs)
+<!-- brain:relais:debut -->
+- **13/12/2026 20:54** · tâche #9 « Bac à sable isolé « 🧪 Essai de modèle » sur copie locale Git » · moteur **claude** · essai 1 · 12 min 43 s · **VALIDÉE**
+  - Fichiers touchés : GUIDE_UTILISATION.md, PROJECT.md, STATE.md, app.py, autopilot/cli.py, autopilot/config.py, autopilot/model_trial.py, autopilot/sandbox.py, autopilot/webconsole.py, index.html, tests/test_model_trial.py
+  - Vérification : `python3 -m unittest discover -s tests` OK
+- **13/12/2026 12:25** · tâche #8 « Import sécurisé d'archives .zip et comparaison de projet » · moteur **claude** · essai 1 · 12 min 5 s · **VALIDÉE**
+  - Fichiers touchés : GUIDE_UTILISATION.md, PROJECT.md, STATE.md, app.py, autopilot/cli.py, autopilot/webconsole.py, autopilot/zip_import.py, index.html, tests/test_scope_guard.py, tests/test_zip_import.py
+  - Vérification : `python3 -m unittest discover -s tests` OK
+<!-- brain:relais:fin -->

@@ -1,0 +1,24 @@
+# Modèle de service pour un runner Fidia Brain permanent (redémarre après un reboot).
+# NON installé par défaut. Installation (décision de Clément) :
+#   cp /srv/fidia-brain/ops/fidia-brain-runner.service /etc/systemd/system/
+#   systemctl daemon-reload && systemctl enable --now fidia-brain-runner
+# Arrêt propre : /srv/fidia-brain/brain stop   (le runner termine sa tâche puis sort ; pas de redémarrage)
+[Unit]
+Description=Fidia Brain — runner autonome (1 worker, contexte frais, enveloppe systemd-run par tâche)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/srv/fidia-brain
+Environment=LANG=C.UTF-8
+ExecStart=/srv/fidia-brain/brain run
+# Redémarre seulement en cas de plantage, pas après un « brain stop » (sortie normale).
+Restart=on-failure
+RestartSec=60
+MemoryMax=700M
+Nice=5
+
+[Install]
+WantedBy=multi-user.target

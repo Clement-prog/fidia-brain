@@ -1,0 +1,8 @@
+# Autopilote : état d'exécution (file de tâches, journaux, verrou) — jamais versionné
+var/
+projects.yaml.lock
+projects.yaml.tmp
+__pycache__/
+*.pyc
+*.bak*
+history/

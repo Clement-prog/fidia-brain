@@ -1,0 +1,4 @@
+#!/bin/bash
+# Commande unique de l'autopilote Fidia Brain. Aide : ./brain --help
+HERE="$(dirname "$(readlink -f "$0")")"
+exec /usr/bin/python3 -B "$HERE/autopilot/__main__.py" "$@"

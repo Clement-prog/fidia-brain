@@ -1,0 +1,158 @@
+# Registre des univers projet de Fidia Brain.
+# Ce fichier est mis à jour par `./brain create-project` ; on peut l'éditer à la main avec prudence.
+#  - defaults  : réglages appliqués à chaque projet, sauf s'il les redéfinit.
+#  - engines   : moteurs d'IA (commande, environnement, dossiers internes autorisés en écriture).
+#  - protected : chemins INTOUCHABLES (lecture seule pour le worker, contrôlés après chaque cycle).
+#  - projects  : un univers par projet, sous /srv/projects/<id>, avec ses allowed_paths.
+
+version: 1
+defaults:
+  engines:
+  - claude
+  - codex
+  - gemini
+  verify_cmd: python3 -m unittest discover -s tests
+  max_attempts: 3
+  task_timeout_s: 3600
+  verify_timeout_s: 1800
+  memory_max: 2500M
+  sandbox: true
+  compete_memory_total: 4000M
+engines:
+  claude:
+    cmd:
+    - /root/.local/bin/claude
+    - -p
+    - --allowedTools
+    - Bash,Read,Grep,Glob,Edit,Write
+    - --output-format
+    - text
+    env:
+      HOME: /root
+    writable:
+    - /root/.claude
+    - /root/.claude.json
+    - /root/.cache
+    - /root/.local/state/claude
+    - /root/.local/share/claude
+  codex:
+    cmd:
+    - /home/codex/.local/bin/codex
+    - exec
+    - -m
+    - '{model}'
+    - --sandbox
+    - danger-full-access
+    - --config
+    - approval_policy="never"
+    - --skip-git-repo-check
+    - -C
+    - '{project_dir}'
+    - '-'
+    model: gpt-6.3-astra
+    env:
+      HOME: /home/codex
+    writable:
+    - /home/codex/.codex
+  gemini:
+    cmd:
+    - /root/.local/bin/agy
+    - --model
+    - '{model}'
+    - --dangerously-skip-permissions
+    - --disable-slash-commands
+    - --input-format
+    - stream-json
+    - --output-format
+    - stream-json
+    model: gemini-4-neon-high
+    io: stream-json
+    env:
+      HOME: /root
+    unset_env:
+    - GEMINI_API_KEY
+    - GOOGLE_API_KEY
+    writable:
+    - /root/.gemini
+    - /root/.cache
+protected:
+- path: /srv/fidia-horizon
+  reason: Fidia Horizon — production, interdiction absolue
+- path: /srv/fidia-brain
+  reason: Fidia Brain lui-même (code du runner, file de tâches)
+- path: /srv/fidia-morning-control
+  reason: projet existant
+- path: /srv/fidia-registry-verify
+  reason: projet existant
+- path: /srv/fidia-think-tank-engine
+  reason: projet existant
+- path: /srv/fidia-three-verify
+  reason: projet existant
+- path: /srv/info-finance-admin
+  reason: projet existant
+- path: /srv/news-research-journal
+  reason: projet existant
+- path: /srv/second-brain-clement
+  reason: projet existant
+- path: /home/codex/fidia-documentation
+  reason: documentation d'exploitation
+projects:
+- id: demo-autopilote
+  title: Démo autopilote
+  path: /srv/projects/demo-autopilote
+  branch: brain/demo-autopilote
+  allowed_paths:
+  - /srv/projects/demo-autopilote
+  verify_cmd: python3 -m unittest discover -s tests
+  engines:
+  - claude
+  - codex
+  status: active
+  created_at: '2026-12-12T10:23:08+01:00'
+- id: oral-trainer
+  title: Oral Trainer — Communication, Négociation & Leadership
+  path: /srv/projects/oral-trainer
+  branch: brain/oral-trainer
+  allowed_paths:
+  - /srv/projects/oral-trainer
+  verify_cmd: python3 -m unittest discover -s tests
+  engines:
+  - claude
+  - codex
+  - gemini
+  status: active
+  created_at: '2026-12-12T10:58:08+01:00'
+  app_url: https://fidia.cloud/oral/
+- id: fidia-brain
+  title: Fidia Brain — Console & Autopilote
+  path: /srv/fidia-brain
+  branch: master
+  self_project: true
+  allowed_paths:
+  - /srv/fidia-brain/app.py
+  - /srv/fidia-brain/index.html
+  - /srv/fidia-brain/autopilot
+  - /srv/fidia-brain/static
+  - /srv/fidia-brain/tests
+  - /srv/fidia-brain/voice_service.py
+  - /srv/fidia-brain/user_profiles.py
+  - /srv/fidia-brain/users.yaml
+  - /srv/fidia-brain/GUIDE_UTILISATION.md
+  - /srv/fidia-brain/STATE.md
+  - /srv/fidia-brain/PROJECT.md
+  readonly_paths:
+  - .git
+  - var
+  - projects.yaml
+  - projects.yaml.lock
+  - ops
+  - history
+  - brain
+  verify_cmd: python3 -m unittest discover -s tests
+  engines:
+  - claude
+  - codex
+  - gemini
+  status: active
+  created_at: '2026-12-12T17:00:00+01:00'
+  app_url: https://fidia.cloud/brain/
