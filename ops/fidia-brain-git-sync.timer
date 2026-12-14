@@ -1,0 +1,13 @@
+# Toutes les 2 heures à HH:10 sur les heures paires de 02:10 à 22:10 (Paris) : jamais dans le créneau sacré
+# élargi 23h25–01h20 (le script s'y refuse de toute façon). Pas de rattrapage après extinction.
+[Unit]
+Description=Fidia Brain — synchronisation GitHub toutes les 2 heures
+
+[Timer]
+OnCalendar=*-*-* 02/2:10:00 Europe/Paris
+RandomizedDelaySec=120
+Persistent=false
+Unit=fidia-brain-git-sync.service
+
+[Install]
+WantedBy=timers.target

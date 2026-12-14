@@ -18,6 +18,18 @@ defaults:
   memory_max: 2500M
   sandbox: true
   compete_memory_total: 4000M
+  github_owner: Clement-prog
+  auto_push: true
+  sensitive_patterns: &id001
+  - .env*
+  - '*.pem'
+  - '*.key'
+  - '*.db'
+  - '*.db*'
+  - '*.sqlite*'
+  - '*.bak*'
+  - '*.zip'
+  - history/
 engines:
   claude:
     cmd:
@@ -109,6 +121,13 @@ projects:
   - codex
   status: active
   created_at: '2026-12-12T10:23:08+01:00'
+  impact_rules:
+    systemd_service: null
+    caddy_route: null
+    shared_dependencies:
+    - runner Fidia Brain (file de tâches var/brain.sqlite)
+    - /srv/projects/demo-autopilote
+    sensitive_patterns: *id001
 - id: oral-trainer
   title: Oral Trainer — Communication, Négociation & Leadership
   path: /srv/projects/oral-trainer
@@ -123,6 +142,26 @@ projects:
   status: active
   created_at: '2026-12-12T10:58:08+01:00'
   app_url: https://fidia.cloud/oral/
+  github_repo: git@github.com:Clement-prog/oral-trainer.git
+  impact_rules:
+    systemd_service: oral-trainer.service
+    caddy_route: https://fidia.cloud/oral/
+    shared_dependencies:
+    - Caddy (handle_path /oral/* → 127.0.0.1:8765)
+    - port 127.0.0.1:8765
+    - /srv/projects/oral-trainer/data (hors Git)
+    - runner Fidia Brain
+    sensitive_patterns:
+    - .env*
+    - '*.pem'
+    - '*.key'
+    - '*.db'
+    - '*.db*'
+    - '*.sqlite*'
+    - '*.bak*'
+    - '*.zip'
+    - history/
+    - data/
 - id: fidia-brain
   title: Fidia Brain — Console & Autopilote
   path: /srv/fidia-brain
@@ -156,3 +195,24 @@ projects:
   status: active
   created_at: '2026-12-12T17:00:00+01:00'
   app_url: https://fidia.cloud/brain/
+  github_repo: git@github.com:Clement-prog/fidia-brain.git
+  impact_rules:
+    systemd_service: fidia-brain.service
+    caddy_route: https://fidia.cloud/brain/
+    shared_dependencies:
+    - Caddy (handle /brain* → 127.0.0.1:9144)
+    - port 127.0.0.1:9144
+    - /srv/projects (univers projet)
+    - var/brain.sqlite (file de tâches, hors Git)
+    - fidia-brain-runner (unité systemd-run transitoire)
+    sensitive_patterns:
+    - .env*
+    - '*.pem'
+    - '*.key'
+    - '*.db'
+    - '*.db*'
+    - '*.sqlite*'
+    - '*.bak*'
+    - '*.zip'
+    - history/
+    - var/

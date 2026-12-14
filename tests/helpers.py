@@ -46,6 +46,8 @@ class BrainTestCase(unittest.TestCase):
     tmp_base = str(ROOT / "var" / "tests")
 
     def setUp(self):
+        # Jamais de création de dépôt GitHub réel depuis les tests (create-project, CLI incluse).
+        os.environ["BRAIN_NO_GITHUB"] = "1"
         if self.tmp_base:
             Path(self.tmp_base).mkdir(parents=True, exist_ok=True)
         self.tmp = Path(tempfile.mkdtemp(prefix="brain-test-", dir=self.tmp_base))

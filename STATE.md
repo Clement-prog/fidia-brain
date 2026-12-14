@@ -2,11 +2,28 @@
 
 > Distinct de `/srv/fidia-horizon/STATE.md`. Interdiction absolue (Clément, 12/12/2026) : l'autopilote
 > n'écrit jamais dans `/srv/fidia-horizon` ni dans un autre projet existant ; ce fichier sert donc de relais pour Brain.
-> Dernière mise à jour : 13/12/2026 21:15 Paris — [Claude Code] (Robot Ouvrier, tâche #9)
+> Dernière mise à jour : 14/12/2026 07:50 Paris — [Claude Code] (mission nuit Git & impact)
 
 ## 1. Où on en est & prochaine étape exacte
 
-**Prochaine étape exacte :** après le redémarrage automatique de `fidia-brain` par le robot, ouvrir
+**Prochaine étape exacte (14/12/2026) :** relire `var/RAPPORT_NUIT_GIT_IMPACT.md`, puis commiter les changements de la
+mission (`cd /srv/fidia-brain && git status && git add -A && git commit -m "feat(git): synchronisation GitHub
+anti-secrets, impact_rules, carte d'architecture"`) — le timer `fidia-brain-git-sync` les poussera au passage suivant —
+puis `systemctl restart fidia-brain` (hors 23:25–01:20) pour que la console web crée les projets avec le nouveau code.
+
+### Livré — synchronisation GitHub sécurisée & cartographie d'impact `brain-git-impact-1.0` (14/12/2026)
+- [x] `projects.yaml` : `github_owner`, `auto_push`, `sensitive_patterns` (defaults) ; `impact_rules` par projet ;
+      `github_repo` pour `fidia-brain` et `oral-trainer` (sauvegarde `var/projects.yaml.avant-mission-nuit-20261214T072747`).
+- [x] `create_project.py` : `.gitignore` durci, `github_repo` + squelette `impact_rules` au registre, `gh` si connecté
+      sinon `origin` + commande notée dans le `STATE.md` du projet ; gabarits « Contrôle d'impact pré-clôture » et
+      « Intégration d'audits externes (Gemini / ChatGPT) ».
+- [x] `ops/sync_github_all.py` (+ `--dry-run`) : scan index + commits non poussés, blocage et alerte dans
+      `var/sync_github_report.md`, push des seuls commits validés ; timer `fidia-brain-git-sync.timer` activé
+      (02:10 → 22:10 toutes les 2 h, Paris), passage réel vérifié (3 projets sains/ignorés, 0 alerte).
+- [x] `ARCHITECTURE_MAP.md` ; `tests/test_git_impact.py` (19 tests) ; suite complète 242/242 OK.
+- [ ] Changements non commités (décision de Clément) ; console web non redémarrée.
+
+**Étape précédente (13/12/2026, toujours valable ensuite) :** après le redémarrage automatique de `fidia-brain` par le robot, ouvrir
 https://fidia.cloud/brain/ → espace `📁 demo-autopilote` → 🧪 Atelier → « 🧪 Essai de modèle (bac à sable isolé) » →
 moteur `codex` (modèle vide = gpt-6.3-astra), sujet `essai-court`, consigne « Ajouter une fonction de test triviale et
 son test » → « 🧪 Lancer l'essai » (hors 23:25–01:20) ; vérifier que `/srv/sandboxes/demo-autopilote-…` apparaît, que
@@ -250,6 +267,10 @@ Décisions toujours en attente : (a) garder ou supprimer `/srv/projects/demo-aut
   Brain seulement (`autopilot/zip_import.py`, `autopilot/webconsole.py`, `autopilot/cli.py`, `app.py`, `index.html`,
   `tests/`, guide, `PROJECT.md`, `STATE.md`) ; essais dans `var/tests` effacés ; aucun service redémarré, aucun commit.
 
+- 14/12/2026 07:50 [Claude Code] Mission nuit `brain-git-impact-1.0` livrée (voir § 1 et `var/RAPPORT_NUIT_GIT_IMPACT.md`).
+  Écritures : dépôt Brain (non commité), `var/`, `/etc/systemd/system/fidia-brain-git-sync.{service,timer}` (timer
+  activé). Rien dans `/srv/fidia-horizon` ni dans `/srv/projects/*` ; aucun `.env`, clé ou base lu ; aucun service redémarré.
+
 ### Relais — tâche #8
 - **Fait** : import sécurisé d'archives .zip (contrôle, décompression bornée dans `var/imports/`, inventaire, comparaison,
   avis d'IA sans outils, mission, nouveau projet avec commit « import initial »), route HTTP, bouton de l'Atelier,
@@ -291,6 +312,9 @@ Décisions toujours en attente : (a) garder ou supprimer `/srv/projects/demo-aut
   moteur codex, consigne courte → vérifier rapport, .patch et projet d'origine inchangé (hors 23:25–01:20).
 
 ## 3. Parking lot
+- (14/12) Afficher le dernier `var/sync_github_report.md` dans le 🩺 Diagnostic de la console.
+- (14/12) Tenir `impact_rules` à jour automatiquement (détection du service systemd et de la route Caddy) plutôt qu'à la main.
+- (14/12) Liste d'exceptions par dépôt (`.secretsallow`) si le filtre « faux jetons de test » se révèle trop étroit.
 - 🧪 Essais : purge automatique des copies de `/srv/sandboxes` de plus de 14 jours (rapports et .patch conservés).
 - 🧪 Essais : « 📋 Créer une mission depuis ce .patch » (le Robot Ouvrier l'applique et le valide par les tests).
 - 🧪 Essais : lancer le même essai sur 2 modèles et comparer les .patch côte à côte (pont avec le Match entre IA).

@@ -1,0 +1,22 @@
+# Synchronisation GitHub anti-secrets des projets Fidia Brain (déclenchée par fidia-brain-git-sync.timer).
+# Ne fait JAMAIS de git add ni de commit : pousse seulement les commits déjà validés des projets sains
+# (auto_push: true) et bloque tout projet où un secret ou un fichier sensible est détecté.
+# Rapport : /srv/fidia-brain/var/sync_github_report.md — échec du service = au moins un projet bloqué/en erreur.
+# Installation :
+#   cp /srv/fidia-brain/ops/fidia-brain-git-sync.{service,timer} /etc/systemd/system/
+#   systemctl daemon-reload && systemctl enable --now fidia-brain-git-sync.timer
+[Unit]
+Description=Fidia Brain — synchronisation GitHub sécurisée (anti-secrets)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=root
+WorkingDirectory=/srv/fidia-brain
+Environment=LANG=C.UTF-8
+ExecStart=/usr/bin/python3 -I -B /srv/fidia-brain/ops/sync_github_all.py
+TimeoutStartSec=900
+Nice=10
+IOSchedulingClass=idle
+MemoryMax=300M

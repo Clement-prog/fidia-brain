@@ -43,6 +43,8 @@ def cmd_create_project(a):
     print(f"   Missions     : {', '.join('#' + str(t) for t in info['task_ids'])}")
     if info.get("app_url"):
         print(f"   Interface    : {info['app_url']}")
+    if info.get("github_repo"):
+        print(f"   GitHub       : {info['github_repo']} (si le dépôt n'existe pas encore : voir STATE.md du projet)")
     print(f"\nÉtape suivante : complétez l'objectif dans {info['path']}/PROJECT.md, puis lancez « ./brain start ».")
 
 

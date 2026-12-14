@@ -1,6 +1,7 @@
 """`create-project` : crée un univers projet isolé en une seule action."""
 from __future__ import annotations
 
+import os
 import shutil
 import subprocess
 from datetime import datetime
@@ -17,10 +18,73 @@ FIRST_TASK_TITLE = "Initialisation : plan de travail dans STATE.md"
 FIRST_TASK_PROMPT = (
     "Lire PROJECT.md. Rédiger dans STATE.md (section « Plan de travail ») un plan de 3 à 7 étapes concrètes "
     "et vérifiables, puis réécrire la « Prochaine étape exacte » (la première étape du plan). "
-    "Ne pas écrire de code applicatif à ce stade. Ajouter une ligne datée au journal."
+    "Ne pas écrire de code applicatif à ce stade. Ajouter une ligne datée au journal. "
+    "La DERNIÈRE étape du plan doit être le « Contrôle d'impact pré-clôture » décrit dans AGENTS.md "
+    "(service systemd, route Caddy, aucun secret dans Git, verify_cmd au vert, commit puis push). "
+    "Rappel : toute proposition d'un audit externe (Gemini / ChatGPT) passe par une branche `audit/...` "
+    "ou est rejouée et validée localement par la commande de vérification avant fusion."
 )
 
-GITIGNORE = "__pycache__/\n*.pyc\n.venv/\n.env\n*.log\n"
+# Bloqué par défaut dans tout nouveau projet : secrets, clés, bases, archives, journaux, sauvegardes, caches.
+GITIGNORE_PATTERNS = (
+    ".env*", "*.pem", "*.key", "*.sqlite*", "*.db*", "*.zip", "*.log", "*.bak*",
+    "__pycache__/", "*.pyc", ".pytest_cache/", ".venv/", "data/*.db", "data/*.sqlite*", "history/",
+)
+GITIGNORE = "\n".join(GITIGNORE_PATTERNS) + "\n"
+
+GITHUB_OWNER_DEFAULT = "Clement-prog"
+SENSITIVE_PATTERNS_DEFAULT = [".env*", "*.pem", "*.key", "*.db*", "*.sqlite*", "*.bak*", "*.zip", "history/"]
+
+
+def github_repo_url(owner: str, project_id: str) -> str:
+    return f"git@github.com:{owner}/{project_id}.git"
+
+
+def impact_rules_skeleton(app_url: str = "", sensitive=None) -> dict:
+    """Squelette déclaratif de la cartographie d'impact (à compléter quand le projet expose un service)."""
+    return {
+        "systemd_service": None,
+        "caddy_route": app_url or None,
+        "shared_dependencies": [],
+        "sensitive_patterns": list(sensitive or SENSITIVE_PATTERNS_DEFAULT),
+    }
+
+
+def _gh_ready() -> bool:
+    """Vrai si la CLI `gh` est installée ET authentifiée. Désactivable (tests) par BRAIN_NO_GITHUB=1."""
+    if os.environ.get("BRAIN_NO_GITHUB") == "1":
+        return False
+    gh = shutil.which("gh")
+    if not gh:
+        return False
+    try:
+        return subprocess.run([gh, "auth", "status"], capture_output=True, timeout=20).returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def _gh_create_repo(owner: str, project_id: str, target: Path) -> tuple[bool, str]:
+    """Crée le dépôt PRIVÉ owner/project_id et branche `origin` (sans push). (ok, message)."""
+    try:
+        r = subprocess.run(["gh", "repo", "create", f"{owner}/{project_id}", "--private",
+                            "--source", str(target), "--remote", "origin"],
+                           capture_output=True, text=True, timeout=120)
+    except (OSError, subprocess.SubprocessError) as exc:
+        return False, str(exc)
+    return r.returncode == 0, (r.stderr or r.stdout).strip()
+
+
+def _github_manual_note(owner: str, project_id: str, target: Path, branch: str) -> str:
+    return (
+        "\n## GitHub — création du dépôt privé (action manuelle)\n"
+        f"La CLI `gh` n'était pas disponible/authentifiée à la création : `origin` pointe déjà vers "
+        f"`{github_repo_url(owner, project_id)}`, mais le dépôt doit être créé une fois :\n\n"
+        "```\n"
+        f"gh repo create {owner}/{project_id} --private\n"
+        f"git -C {target} push -u origin {branch}\n"
+        "```\n"
+        "(ou créer le dépôt privé depuis github.com, puis lancer la seconde commande.)\n"
+    )
 
 
 def _git(path, *args):
@@ -29,6 +93,11 @@ def _git(path, *args):
     if r.returncode != 0:
         raise RegistryError(f"git {' '.join(args)} : {r.stderr.strip()}")
     return r.stdout
+
+
+def _remote_exists(path, name) -> bool:
+    r = subprocess.run(["git", "-C", str(path), "remote"], capture_output=True, text=True, timeout=30)
+    return name in r.stdout.split()
 
 
 def _render(name, values) -> str:
@@ -76,6 +145,9 @@ def create_project(cfg: Config, project_id: str, title: str | None = None, goal:
         raise RegistryError(f"moteur(s) inconnu(s) : {', '.join(unknown)}")
     branch = f"brain/{project_id}"
     now = datetime.now(TZ)
+    owner = str(defaults.get("github_owner") or GITHUB_OWNER_DEFAULT)
+    github_repo = github_repo_url(owner, project_id)
+    use_gh = _gh_ready()
     values = {
         "project_id": project_id,
         "title": title or project_id,
@@ -92,7 +164,10 @@ def create_project(cfg: Config, project_id: str, title: str | None = None, goal:
     target.mkdir()
     try:
         (target / "PROJECT.md").write_text(_render("PROJECT.md.tpl", values), encoding="utf-8")
-        (target / "STATE.md").write_text(_render("STATE.md.tpl", values), encoding="utf-8")
+        state = _render("STATE.md.tpl", values)
+        if not use_gh:
+            state += _github_manual_note(owner, project_id, target, branch)
+        (target / "STATE.md").write_text(state, encoding="utf-8")
         (target / "AGENTS.md").write_text(_render("AGENTS.md.tpl", values), encoding="utf-8")
         (target / "CLAUDE.md").write_text("@AGENTS.md\n", encoding="utf-8")
         (target / ".gitignore").write_text(GITIGNORE, encoding="utf-8")
@@ -106,6 +181,14 @@ def create_project(cfg: Config, project_id: str, title: str | None = None, goal:
         _git(target, "commit", "-q", "-m", f"init: univers projet {project_id} (Fidia Brain)")
         _git(target, "checkout", "-q", "-b", branch)
 
+        github_note = ""
+        if use_gh:
+            ok, msg = _gh_create_repo(owner, project_id, target)
+            if not ok:
+                github_note = f"création GitHub échouée ({msg[:200]}) : à faire à la main"
+        if not _remote_exists(target, "origin"):
+            _git(target, "remote", "add", "origin", github_repo)
+
         entry = {
             "id": project_id,
             "title": values["title"],
@@ -116,6 +199,8 @@ def create_project(cfg: Config, project_id: str, title: str | None = None, goal:
             "engines": engines,
             "status": "active",
             "created_at": now.isoformat(timespec="seconds"),
+            "github_repo": github_repo,
+            "impact_rules": impact_rules_skeleton(app_url, defaults.get("sensitive_patterns")),
         }
         if app_url:
             entry["app_url"] = app_url
@@ -138,4 +223,6 @@ def create_project(cfg: Config, project_id: str, title: str | None = None, goal:
         else:
             task_ids.append(q.add(project_id, t[:120], t))
     q.event("project_created", f"univers créé : {target}", project_id)
+    if github_note:
+        q.event("github_manual", github_note, project_id)
     return {**entry, "task_ids": task_ids}
