@@ -62,7 +62,13 @@ Prochaine étape pour ce lot : essayer l’atelier sur le téléphone et l’ord
 
 ## 1. Où on en est & prochaine étape exacte
 
-**Prochaine étape exacte (14/12/2026) :** relire `var/RAPPORT_NUIT_GIT_IMPACT.md`, puis commiter les changements de la
+**Prochaine étape exacte (17/12/2026) :** tâche #10 (accueil de Fidia Studio) **NON RÉALISÉE**, bloquée par le périmètre.
+Décision de Clément : ajouter ou non `- /srv/fidia-brain/studio` aux `allowed_paths` du projet `fidia-brain` dans
+`projects.yaml`, puis recréer la mission #10 à l'identique. Détail : « Relais — tâche #10 ».
+
+- [ ] Tâche #10 : encart « Par où commencer ? », bouton « Aide Studio », fiche du guide Studio et leurs tests.
+
+**Étape historique (14/12/2026, commit présent : `b829c41` ; ne pas rejouer) :** relire `var/RAPPORT_NUIT_GIT_IMPACT.md`, puis commiter les changements de la
 mission (`cd /srv/fidia-brain && git status && git add -A && git commit -m "feat(git): synchronisation GitHub
 anti-secrets, impact_rules, carte d'architecture"`) — le timer `fidia-brain-git-sync` les poussera au passage suivant —
 puis `systemctl restart fidia-brain` (hors 23:25–01:20) pour que la console web crée les projets avec le nouveau code.
@@ -367,7 +373,32 @@ Décisions toujours en attente : (a) garder ou supprimer `/srv/projects/demo-aut
 - **Prochaine étape exacte** : dans la console, espace `📁 demo-autopilote` → 🧪 Atelier → « 🧪 Essai de modèle » →
   moteur codex, consigne courte → vérifier rapport, .patch et projet d'origine inchangé (hors 23:25–01:20).
 
+- 17/12/2026 08:50 [Claude Code] Tâche #10 (accueil de Fidia Studio) non réalisée : tous les livrables sont dans `studio/`,
+  absent des `allowed_paths`. Aucun fichier de `studio/` modifié ; seul `STATE.md` est mis à jour. Aucun commit, aucun
+  redémarrage.
+
+### Relais — tâche #10
+- **Fait** : analyse seulement. **Aucun livrable de la mission n'est réalisé.** Les fichiers demandés (`studio/index.html`,
+  `studio/static/`, `studio/GUIDE_UTILISATION.md`, `studio/tests/`) sont hors des chemins autorisés au robot : y écrire
+  aurait déclenché le garde-fou (tâche bloquée, runner arrêté).
+- **Fichiers touchés** : `STATE.md` uniquement.
+- **Tests** (état de départ, sans changement de code) : `python3 -m unittest discover -s tests` → 242 tests OK ;
+  `python3 -m unittest discover -s studio/tests` → 17 tests OK.
+- **Points d'attention** : (1) Si le runner affiche cette tâche « VALIDÉE », c'est un faux positif : la `verify_cmd` ne teste
+  que `tests/`, et un moteur ne peut pas déclarer une tâche bloquée. (2) Ouvrir `studio/` au robot est une décision de
+  Clément : `PROJECT.md` présente Studio comme un ajout isolé, avec son propre service. (3) Pour la reprise :
+  `studio/index.html` a déjà une section `#help`, ouverte par « Comment ça fonctionne » et « Aide », à compléter plutôt
+  qu'à dupliquer ; tout bouton `data-panel` ou `data-example` est câblé par `studio/static/app.js` ; la CSP interdit les
+  scripts en ligne, donc la mémorisation de l'encart (`localStorage`) va dans `app.js`. (4) `studio/server.py` relit la
+  page, le CSS et le JS à chaque requête : ces changements seraient visibles en ligne dès l'écriture, sans redémarrage.
+- **Prochaine étape exacte** : Clément ajoute `- /srv/fidia-brain/studio` sous `allowed_paths` du projet `fidia-brain`
+  dans `projects.yaml` et enregistre ce changement (le robot refuse un dossier non propre), puis recrée la mission #10
+  avec la vérification `python3 -m unittest discover -s tests && python3 -m unittest discover -s studio/tests`.
+
 ## 3. Parking lot
+- (17/12) Robot Ouvrier : permettre à un moteur de déclarer une tâche « bloquée » (motif affiché) au lieu d'une fausse
+  validation quand la `verify_cmd` passe sans livrable.
+- (17/12) Création de mission : avertir quand la consigne cite un chemin hors des `allowed_paths` du projet.
 - (14/12) Afficher le dernier `var/sync_github_report.md` dans le 🩺 Diagnostic de la console.
 - (14/12) Tenir `impact_rules` à jour automatiquement (détection du service systemd et de la route Caddy) plutôt qu'à la main.
 - (14/12) Liste d'exceptions par dépôt (`.secretsallow`) si le filtre « faux jetons de test » se révèle trop étroit.
@@ -398,6 +429,9 @@ Décisions toujours en attente : (a) garder ou supprimer `/srv/projects/demo-aut
 
 ## Relais inter-moteurs (tenu par le runner — ne pas effacer les marqueurs)
 <!-- brain:relais:debut -->
+- **17/12/2026 08:47** · tâche #10 « Clarifier l'accueil de Fidia Studio : par où commencer » · moteur **claude** · essai 1 · 3 min 30 s · **VALIDÉE**
+  - Fichiers touchés : STATE.md
+  - Vérification : `python3 -m unittest discover -s tests` OK
 - **13/12/2026 20:54** · tâche #9 « Bac à sable isolé « 🧪 Essai de modèle » sur copie locale Git » · moteur **claude** · essai 1 · 12 min 43 s · **VALIDÉE**
   - Fichiers touchés : GUIDE_UTILISATION.md, PROJECT.md, STATE.md, app.py, autopilot/cli.py, autopilot/config.py, autopilot/model_trial.py, autopilot/sandbox.py, autopilot/webconsole.py, index.html, tests/test_model_trial.py
   - Vérification : `python3 -m unittest discover -s tests` OK
