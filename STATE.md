@@ -1,5 +1,61 @@
 # Fidia Brain — STATE (mémoire de reprise de Brain lui-même)
 
+### Suivi nocturne complet Horizon — 2026-12-17T07:46:46+01:00
+
+<!-- brain-horizon-status-full-20261217 -->
+
+La carte Brain couvre maintenant le passage Horizon principal et cinq services complémentaires : obligataire, données économiques, valorisation, indices et titres vifs. Lecture `systemctl show` bornée/mise en cache, sans démarrage ni modification. Les derniers résultats système du 16/17 décembre sont tous conformes. Sauvegarde `/var/backups/fidia-brain-studio/horizon-status-20261217T064530Z`, 13 contrôles de mise en ligne. Rapport `/home/codex/fidia-audit/20261217-brain-horizon-status/Rapport.md`. Les instructions antérieures plus bas décrivent les états précédents et ne demandent aucune relance.
+
+
+## Suivi nocturne Horizon dans Brain — 2026-12-17T07:41:22+01:00
+
+<!-- brain-horizon-status-20261217 -->
+
+Brain affiche sur la conversation un état « Fidia Horizon » et un détail des traitements à partir des reçus existants. `studio/horizon_status.py` lit `data/health/horizon_health.json` et rapproche le dernier `data/audit/eod/eod_*.json` du même passage ; la route Studio est `GET /api/horizon/status`. Le dernier passage vérifié le 17/12 à 00:40 Paris était OK : 16 étapes conformes, cours et VL au 16/12. Les données réelles peuvent être datées différemment selon la source. Un bilan manquant, ancien ou en échec ne reçoit jamais un état vert. L’inventaire CLT de la société de gestion reste distinct.
+
+Rapport `/home/codex/fidia-audit/20261217-brain-horizon-status/Rapport.md` ; sauvegarde `/var/backups/fidia-brain-studio/horizon-status-20261217T064004Z`. Installation atomique et 12 contrôles de mise en ligne réussis. Seul Studio a été redémarré ; Horizon, Brain principal, timers, Hermes, données et Caddy inchangés. Les anciennes indications de reprise plus bas restent historiques ; ne pas relancer l’installation ou la collecte. Contrôle visuel sur appareil à confirmer. Drive reporté.
+
+
+## Brain conversationnel — état courant 2026-12-17T00:21:29+01:00
+
+<!-- brain-zero-friction-20261216 -->
+
+Version `brain-zero-friction-2.0` en production depuis le 16 décembre 2026 à 18:43:59 UTC. Entrée https://fidia.cloud/brain/ → `/brain/studio/` ; console complète `/brain/console.html`. Conversation unique, qualification simple avant action, fichiers, suivi des tâches avec durées, voix masculine Charon et appel à Hari Seldon natif. Guide : `studio/GUIDE_UTILISATION.md` ; rapport `/home/codex/fidia-audit/20261216-brain-zero-friction/Rapport.md`.
+
+15 fichiers Studio installés atomiquement, seul `fidia-brain-studio.service` redémarré. Sauvegarde `/var/backups/fidia-brain-studio/zero-friction-20261216T184359Z`. Stockage Studio préservé et tables additives ; pas de changement des données financières. GPS : dépôt borné réutilisant l’importeur Horizon, aucun nouveau classeur réellement importé pendant ce lot. Modifications génériques des projets protégés non autorisées aux modèles ; création de code et mise en ligne restent distinctes.
+
+58 tests Python, 26 contrôles DOM, 12 contrôles vocaux, 22 contrôles d’installation et 7 du parcours réel réussis. Reprise après limite d’utilisation : 8 contrôles de santé/empreintes HTTPS réussis le 16/12 à 23:19:49 UTC, sans redémarrage ni appel modèle. Rendu réel et écoute sur appareil à confirmer (navigateur protégé indisponible). **Prochaine étape : utiliser la nouvelle conversation ; aucune installation ni ancien ordre de commit/redémarrage à rejouer.**
+
+Application Brain principale, projets, Caddy, unité de service et Horizon inchangés. Fenêtre 23:25–01:20 Paris maintenue. Fidia Clair V2 conservé en aperçu. Drive reporté. Pour un retour arrière, restaurer uniquement les sources Studio selon le manifeste de sauvegarde hors créneau protégé ; ne pas effacer les conversations créées depuis.
+
+
+
+## Brain Studio en production — 2026-12-14T23:27:47+01:00
+
+Demande explicite utilisateur appliquée : `/brain` et `/brain/` redirigent vers `/brain/studio/`, désormais entrée principale de Brain. Console complète conservée à `/brain/console.html` avec bouton Studio ; trois liens inverses mis à jour dans Studio. Le nom de fichier conserve les chemins relatifs API/static historiques. Protection existante inchangée. Sources HTML et routage Caddy seuls modifiés ; aucun redémarrage applicatif, seul rechargement Caddy, aucune tâche ni donnée modifiée.
+
+28 contrôles DOM/audio simulés et 13 contrôles HTTPS/non-régression réussis ; JS et IDs historiques de la console conservés. Rendu appareil non certifié. Rapport `/home/codex/fidia-audit/20261214-brain-production/Rapport.md`. Sauvegarde `/var/backups/fidia-brain-studio/production-20261214T222649Z`. Les mentions antérieures « Studio aperçu » et console principale `/brain/` décrivent désormais l’état précédent. Drive reporté.
+
+
+## Brain Studio — imports de fichiers et ZIP (2026-12-14T23:21:58+01:00)
+
+Ajout autorisé et installé : pièces jointes multiples, glisser-déposer, décompression ZIP privée, inventaire/recherche/lecture, images et aperçu HTML statique isolé. Les imports sélectionnés alimentent la conversation, la fiche, la maquette et les références d’une mission explicitement validée. Nouveau module `studio/attachments.py`, stockage `/var/lib/fidia-brain-studio/attachments/` séparé par accès ; aucun changement du schéma SQLite. Formats non lus et couverture partielle explicitement signalés. Aucun programme importé exécuté.
+
+16 tests serveur, 27 contrôles DOM/audio simulés, lecture réelle HTML/image/PDF par le modèle et parcours HTTPS ZIP réussis. Fichier de test supprimé après contrôle. Seul Studio redémarré à 23 h 20 Paris, avant le créneau protégé ; Brain, Horizon et les tâches inchangés. Rapport `/home/codex/fidia-audit/20261214-brain-imports/Rapport.md`, guide `studio/GUIDE_UTILISATION.md`. Sauvegarde `/var/backups/fidia-brain-studio/imports-20261214T222033Z`. Rendu réel sur appareil encore à confirmer ; Drive reporté.
+
+
+## Brain Studio — suivi des travaux (2026-12-14T23:07:24+01:00)
+
+Indicateur d’activité ajouté à l’en-tête et à « Travaux » dans https://fidia.cloud/brain/studio/ : clignotement lent uniquement pour les missions en cours ; comptes séparés en attente et à examiner. Lecture automatique de l’API existante toutes les 20 secondes environ, page visible seulement. En cas d’échec : état non vérifié, plus de clignotement, dernière lecture datée. Compteurs globaux du serveur utilisés, pas seulement les 50 lignes détaillées. Préférence de réduction d’animations respectée.
+
+23 contrôles DOM/audio simulés et conformité HTTPS réussis. Aucun redémarrage de Brain/Studio, changement serveur, appel IA ou mission réelle de test. Contrôle réel : 8 terminées, 1 en attente, aucune en cours à 23 h 06 Paris. Rendu réel sur appareil à confirmer (limite navigateur déjà documentée). Rapport : `/home/codex/fidia-audit/20261214-brain-activity/Rapport.md`. Sauvegarde `/var/backups/fidia-brain-studio/activity-20261214T220622Z`. Console complète conservée pour l’administration avancée ; aucune fonction supprimée. Drive toujours reporté.
+
+## Reprise courante — Brain Studio — 2026-12-14 (2026-12-14T22:49:53+01:00)
+
+Prototype séparé installé à https://fidia.cloud/brain/studio/, code `studio/`, service `fidia-brain-studio` sur 9146 sous codex. Fiche, maquette, voix Gemini Live et validation explicite de mission. Guide : `studio/GUIDE_UTILISATION.md`. Rapport : `/home/codex/fidia-audit/20261214-brain-studio/Rapport.md`.
+
+Prochaine étape pour ce lot : essayer l’atelier sur le téléphone et l’ordinateur de Clément, choisir la voix/rythme, puis décider des évolutions. Aucun redémarrage de Brain requis ou effectué ; console actuelle inchangée. Tests techniques réussis, contrôle visuel réel indisponible sur ce VPS avec les protections du navigateur maintenues. Les consignes de commit/redémarrage datées plus bas sont historiques : le contrôle Git avant ce lot ne montrait aucun changement des anciens fichiers ; ne pas les rejouer sur simple lecture. Aucun commit/push effectué dans ce lot.
+
 > Distinct de `/srv/fidia-horizon/STATE.md`. Interdiction absolue (Clément, 12/12/2026) : l'autopilote
 > n'écrit jamais dans `/srv/fidia-horizon` ni dans un autre projet existant ; ce fichier sert donc de relais pour Brain.
 > Dernière mise à jour : 14/12/2026 07:50 Paris — [Claude Code] (mission nuit Git & impact)

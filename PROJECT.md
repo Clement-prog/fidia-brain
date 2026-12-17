@@ -29,3 +29,15 @@ Fidia Brain est la console de pilotage de Clément (Fidia Patrimoine) : un chat 
 - Tout nouvel écran ou bouton arrive avec son explication dans le guide et ses tests.
 - Ne redémarre pas toi-même le service : après une mission validée qui touche `app.py`, `index.html` ou
   `autopilot/`, le robot redémarre `fidia-brain` 3 secondes plus tard, de façon détachée.
+
+
+## Brain Studio — 2026-12-14
+
+Ajout isolé autorisé : `studio/`, aperçu https://fidia.cloud/brain/studio/, service séparé `fidia-brain-studio` sur 9146 sous codex, base privée hors dépôt `/var/lib/fidia-brain-studio/studio.sqlite`. Guide `studio/GUIDE_UTILISATION.md`, tests `studio/tests/`. Les fichiers et le service de la console historique restent distincts. Rapport `/home/codex/fidia-audit/20261214-brain-studio/Rapport.md`. Aucune nouvelle permission de modification des autres projets ne découle de cet ajout.
+
+
+## Brain Studio en production — 2026-12-14T23:27:47+01:00
+
+Demande explicite utilisateur appliquée : `/brain` et `/brain/` redirigent vers `/brain/studio/`, désormais entrée principale de Brain. Console complète conservée à `/brain/console.html` avec bouton Studio ; trois liens inverses mis à jour dans Studio. Le nom de fichier conserve les chemins relatifs API/static historiques. Protection existante inchangée. Sources HTML et routage Caddy seuls modifiés ; aucun redémarrage applicatif, seul rechargement Caddy, aucune tâche ni donnée modifiée.
+
+28 contrôles DOM/audio simulés et 13 contrôles HTTPS/non-régression réussis ; JS et IDs historiques de la console conservés. Rendu appareil non certifié. Rapport `/home/codex/fidia-audit/20261214-brain-production/Rapport.md`. Sauvegarde `/var/backups/fidia-brain-studio/production-20261214T222649Z`. Les mentions antérieures « Studio aperçu » et console principale `/brain/` décrivent désormais l’état précédent. Drive reporté.

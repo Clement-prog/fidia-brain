@@ -671,3 +671,25 @@ Anciens noms encore visibles dans la ligne de commande : « tâche » = mission,
 | diagnostic serveur & projets | bouton « 🩺 Diagnostic » de la console |
 | importer une archive .zip | `./brain import-zip mon-projet archive.zip` (ou 📦 dans l'Atelier) |
 | essayer un modèle sans risque | `./brain essai mon-projet "consigne" --moteur codex --modele gpt-6.3 --sujet export-pdf` (ou 🧪 dans l'Atelier) |
+
+
+## Brain Studio — 2026-12-14 : le parcours simplifié
+
+Ouvrir https://fidia.cloud/brain/studio/. Depuis l’accueil, décrire une idée ou choisir « En parler de vive voix ». L’atelier propose une conversation, une fiche modifiable, puis une maquette visuelle isolée. « Préparer la construction » permet de relire la fiche avant de la confier au Robot sur un projet existant. La voix seule ne lance aucune action.
+
+« Mon serveur » permet de choisir une voix chaleureuse ou posée ; on peut interrompre la réponse, couper le micro et terminer l’appel. Audio transmis à Google pendant la conversation, API facturée du compte existant ; limites et confidentialité expliquées dans l’interface. Les outils avancés restent dans la console habituelle. Guide complet des boutons et limites : `studio/GUIDE_UTILISATION.md`.
+
+
+### Studio : suivre les travaux
+
+Dans Studio, le repère près de « Travaux » clignote lentement uniquement lorsqu’une mission s’exécute. Le nombre de missions en attente et à examiner reste distinct. Cliquez pour voir le détail. Actualisation automatique environ toutes les 20 secondes, page visible ; en cas de perte du suivi, le repère devient neutre et la dernière lecture reste datée. Aucun travail n’est lancé par cet indicateur.
+
+
+### Studio : documents, images, HTML et ZIP
+
+« Joindre des fichiers » ou le glisser-déposer importe les fichiers dans un espace privé, sans action IA ni modification d’application. « Voir » ouvre l’inventaire et les lectures locales ; « Analyser la sélection » transmet les pièces cochées à l’assistant. ZIP décompressé avec son arborescence, sans exécution ; formats illisibles et extraits signalés. Guide complet des limites, formats et confidentialité : `studio/GUIDE_UTILISATION.md`.
+
+
+### Entrée Studio et console complète — 14 décembre 2026
+
+L’adresse https://fidia.cloud/brain/ ouvre désormais Studio, pour préparer les idées, joindre les fichiers et suivre les travaux. La console complète reste à https://fidia.cloud/brain/console.html : ses outils ne sont pas supprimés. Le bouton « Studio » de son en-tête revient au parcours simplifié ; le lien « Console complète » dans Studio permet le trajet inverse. Le même accès protégé s’applique aux deux vues.
