@@ -1,0 +1,24 @@
+const fs=require('fs'),assert=require('assert');
+(async()=>{
+ global.WebSocket={OPEN:1};
+ const {VoiceConversation}=await import('data:text/javascript;base64,'+Buffer.from(fs.readFileSync(__dirname+'/../static/voice.js','utf8')).toString('base64'));
+ const messages=[],sent=[],statuses=[];
+ const v=new VoiceConversation({onStatus:s=>statuses.push(s),onCaption:()=>{},onError:()=>{},onEnd:()=>{},onMessage:(role,text)=>messages.push([role,text]),onIntent:async q=>({message:'Quel résultat souhaitez-vous ?',questions:[{title:'Question'}]})});
+ v.active=true;v.mode='brain';v.socket={readyState:1,send:s=>sent.push(JSON.parse(s))};let audio=0;v.play=()=>audio++;
+ v.receive({serverContent:{outputTranscription:{text:'Invented'},modelTurn:{parts:[{inlineData:{mimeType:'audio/pcm',data:'AA=='}}]}}});
+ assert.equal(audio,0);assert.equal(v.transcript.assistant,'');
+ await v.handleTool({id:'c1',name:'prepare_request',args:{question:'Améliorer mon application'}});
+ assert.equal(sent[0].toolResponse.functionResponses[0].response.status,'ready');assert.equal(v.toolApproved,true);
+ v.receive({serverContent:{outputTranscription:{text:'Choix utiles'},modelTurn:{parts:[{inlineData:{mimeType:'audio/pcm',data:'AA=='}}]}}});
+ assert.equal(audio,1);v.flush();assert.deepEqual(messages,[['assistant','Choix utiles']]);
+ await v.handleTool({id:'bad',name:'execute_shell',args:{question:'unsafe'}});
+ assert.equal(sent.at(-1).toolResponse.functionResponses[0].response.status,'error');
+ v.mode='hari';v.transcript.assistant='Résumé parlé';v.flush();assert.equal(messages.length,1);
+ let cancel=false;v.pendingCalls.set('pending',{controller:{abort:()=>cancel=true},job:null});v.interrupt();assert.equal(cancel,true);assert.equal(v.toolApproved,false);
+ const calls=[];v.api=async(path,body)=>{calls.push([path,body]);return path==='hari/jobs'?{id:'a'.repeat(32)}:{id:'a'.repeat(32),status:'done',answer:'Réponse native Hari',source:'Hari Seldon',elapsed_s:9}};
+ v.onHariResult=()=>{};const answer=await v.askHari('Bonjour',{controller:new AbortController()});
+ assert.equal(answer.answer,'Réponse native Hari');assert.equal(messages.at(-1)[1],'Réponse native Hari');assert.equal(calls[0][0],'hari/jobs');
+ let native=false;v.api=async()=>{const e=Error('auth');e.status=401;throw e};v.askNativeHari=async()=>{native=true;return {status:'ready'}};await v.askHari('Question',{controller:new AbortController()});assert(native);
+ v.api=async()=>{const e=Error('network');e.status=503;throw e};native=false;await assert.rejects(v.askHari('Question',{controller:new AbortController()}));assert(!native);
+ console.log(JSON.stringify({ok:true,checks:12,scope:'Audio gated by real tool response, narrow dispatch, native Hari, auth fallback only, no duplicate spoken transcript, interruption'}));
+})().catch(e=>{console.error(e);process.exitCode=1});
