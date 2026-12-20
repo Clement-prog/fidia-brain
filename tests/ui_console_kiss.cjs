@@ -36,14 +36,22 @@ const SCENARIOS = {
     for (const width of (name === 'idle' ? [1440, 390] : [1440])) {
       const ctx = await browser.newContext({ viewport: { width, height: width > 500 ? 900 : 844 } });
       const page = await ctx.newPage();
+      const posts = [];
+      page.on('dialog', (dlg) => dlg.accept());
       page.on('pageerror', (e) => errors.push(name + ': ' + e.message));
       await page.addInitScript((now) => { Date.now = () => now * 1000; }, NOW);   // horloge figée
       await page.route('**/*', (route) => {
         const u = new URL(route.request().url());
         const json = (o) => route.fulfill({ contentType: 'application/json', body: JSON.stringify(o) });
         if (u.pathname === '/brain/') return route.fulfill({ contentType: 'text/html', body: html });
-        if (u.pathname.endsWith('/api/folders')) return json({ ok: true, agents: ['claude', 'codex'], sacred: sc.health.protected_window,
-          folders: [{ path: '/srv/fidia-horizon', rw: true, has_state: true }, { path: '/srv/ro', rw: false, has_state: false }] });
+        if (u.pathname.endsWith('/api/folders')) return json({ ok: true, agents: [{ id: 'claude', label: 'Claude', model: null }, { id: 'gemini-helium', label: 'Gemini Helium', model: 'gemini-helium-high' }], sacred: sc.health.protected_window,
+          folders: [{ path: 'auto', label: 'Auto', status: 'auto', description: 'Routage', rw: true, url: null },
+            { path: '/srv/fidia-horizon', label: 'Fidia Horizon', status: 'prod', description: 'Plateforme', url: 'https://fidia.cloud/tv/', rw: true, has_state: true },
+            { path: '/srv/ro', label: 'Ro', status: 'archive', description: 'D'.repeat(160), url: null, rw: false, has_state: false }] });
+        if (u.pathname.endsWith('/api/run')) {
+          const b = JSON.parse(route.request().postData()); posts.push(b.confirm_protected || null);
+          return json(b.confirm_protected ? { ok: true, id: 1 } : { ok: false, confirm: true, error: 'Créneau protégé' });
+        }
         if (u.pathname.endsWith('/api/state')) return json({ ok: true, exists: true, text: '# STATE', mtime: NOW });
         if (u.pathname.endsWith('/api/health')) return json(sc.health);
         if (u.pathname.endsWith('/api/output')) return json({ id: sc.running ? 1 : 0, next: 0, reset: false, running: sc.running, chunks: [],
@@ -61,13 +69,30 @@ const SCENARIOS = {
           work: $('work-text').textContent, workClass: $('work').className,
           dotVisible: cs.display !== 'none', dotAnimation: cs.animationName, dotColor: cs.backgroundColor,
           health: $('health').firstChild.textContent, healthClass: $('health').className, healthTitle: $('health').title,
-          stopDisabled: $('stop').disabled, stopText: $('stop').textContent, runDisabled: $('run').disabled,
+          stopDisabled: $('stop').disabled, stopText: $('stop').textContent, runDisabled: $('run').disabled, runTitle: $('run').title,
+          groups: [...document.querySelectorAll('#folder optgroup')].map((g) => g.label), firstOption: $('folder').options[0].value,
+          agents: [...$('agent').options].map((o) => o.text),
           badgeRW: $('rw').textContent,
           overflowX: document.documentElement.scrollWidth > window.innerWidth + 1,
           overflowY: document.documentElement.scrollHeight > window.innerHeight + 1,
           tabs: document.querySelectorAll('[role="tab"]').length,
         };
       });
+      const r = results[name + '@' + width];
+      const link = (path) => page.evaluate((p) => {
+        const s = document.getElementById('folder'), a = document.getElementById('open');
+        s.value = p; s.onchange();
+        return { href: a.getAttribute('href'), disabled: a.getAttribute('aria-disabled'), target: a.target, rel: a.rel,
+                 desc: document.getElementById('desc').textContent,
+                 overflowX: document.documentElement.scrollWidth > window.innerWidth + 1 };
+      }, path);
+      r.auto = await link('auto'); r.horizon = await link('/srv/fidia-horizon');
+      r.overflowX = r.overflowX || (await link('/srv/ro')).overflowX;      // longue description : coupée, pas de débordement
+      if (process.env.BRAIN_SHOT && (name === 'idle')) { await link('/srv/fidia-horizon'); await page.screenshot({ path: process.env.BRAIN_SHOT + '-' + width + '.png' }); }
+      if (name === 'protected_idle') {
+        await page.fill('#prompt', 'test'); await page.click('#run'); await page.waitForTimeout(300);
+      }
+      r.posts = posts;
       await ctx.close();
     }
   }

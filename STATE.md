@@ -1,5 +1,19 @@
 # Fidia Brain — STATE (mémoire de reprise de Brain lui-même)
 
+## Tour de contrôle `brain-kiss-1.2` — 2026-12-20T19:22+01:00 (EN PRODUCTION, NON COMMITÉ)
+
+<!-- brain-kiss-12-20261220 -->
+
+[Claude Code] Accord de Clément le 20/12. Inventaire des 12 dossiers et agents Gemini Helium / Carbon / Neon (section
+`console` de `projects.yaml`), mode Auto, lien « Ouvrir ↗ », `CONSIGNE` de dialogue pour tous les agents, « Suite de
+l'échange ». Entre 23:25 et 01:20 : confirmation au lieu du refus ; l'agent a pour consigne de ne rien écrire sans accord
+(consigne, pas verrou technique). Diff : `var/proposition_tour_de_controle_20261220.patch` (retour : `git apply -R`, puis redémarrage).
+
+- [x] Helium et Carbon testés par appel réel ; règle de dialogue vérifiée avec Claude, Codex, Helium et Carbon (dossiers factices).
+- [x] Appliqué ; suite complète sur place 179/179 ; `fidia-brain` redémarré à 19:22 Paris, actif ; `/api/health` OK.
+- [ ] **Prochaine étape exacte** : Clément essaie la console (Auto, puis une réponse avec « Suite de l'échange ») et décide du commit.
+- [ ] Connexion de la CLI Claude à renouveler avant le 26/12 (`claude auth login`).
+
 ## Voyants « VPS/Base » et « Travail » `brain-kiss-1.1` — 2026-12-20T17:55+01:00
 
 <!-- brain-kiss-11-20261220 -->

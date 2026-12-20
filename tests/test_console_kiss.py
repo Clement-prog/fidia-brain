@@ -109,9 +109,23 @@ class TestFolders(unittest.TestCase):
         self.assertIn(HORIZON, by_path)
         self.assertEqual(by_path[HORIZON]["rw"], os.access(HORIZON, os.W_OK))
         self.assertTrue(by_path[HORIZON]["rw"], "Horizon devrait être inscriptible (RW réel)")
-        for f in d["folders"]:
+        self.assertEqual(d["folders"][0]["path"], "auto")
+        for f in d["folders"][1:]:
             self.assertEqual(f["rw"], os.access(f["path"], os.W_OK), f["path"])
-        self.assertEqual(d["agents"], ["claude", "codex"])
+        self.assertLessEqual({"claude", "codex", "gemini-helium", "gemini-carbon"}, {a["id"] for a in d["agents"]})
+        self.assertNotIn("spec", d["agents"][0])                      # commande et environnement jamais exposés
+
+    def test_inventory(self):
+        by = {f["path"]: f for f in app.folders()}
+        self.assertEqual(len(by), 12)
+        for f in by.values():
+            self.assertIn(f["status"], app.STATUSES)
+            self.assertTrue(f["label"] and f["description"] and "\n" not in f["description"], f["path"])
+        self.assertEqual({p: f["url"] for p, f in by.items() if f["url"]},
+                         {HORIZON: "https://fidia.cloud/tv/", "/srv/fidia-brain": "https://fidia.cloud/brain/",
+                          "/srv/projects/oral-trainer": "https://fidia.cloud/oral/"})
+        # le classement d'affichage ne touche pas au statut lu par l'autopilote et la synchronisation GitHub
+        self.assertTrue(all(p["status"] == "active" for p in app.registry().projects()))
 
     def test_badge_follows_os_access(self):
         with mock.patch.object(app.os, "access", return_value=False):
@@ -187,7 +201,67 @@ class TestRunStop(unittest.TestCase):
             with mock.patch.object(app, "sacred_window", return_value=(True, 0.0, 0.0)):
                 code, d = s.post("api/run", ok)
             self.assertEqual(code, 423)
+            self.assertTrue(d["confirm"])
             self.assertIn("23:25", d["error"])
+
+    def test_protected_window_needs_explicit_confirmation(self):
+        with mock.patch.object(app.JOB, "start", return_value={"ok": True, "id": 1}) as start, Server() as s, \
+                mock.patch.object(app, "sacred_window", return_value=(True, 0.0, 0.0)):
+            body = {"agent": "claude", "folder": "auto", "prompt": "x"}
+            self.assertEqual(s.post("api/run", dict(body, confirm_protected="oui"))[0], 423)
+            start.assert_not_called()
+            self.assertEqual(s.post("api/run", dict(body, confirm_protected=True))[0], 200)
+        self.assertEqual((start.call_args.args[1], start.call_args.kwargs["target"]), ("/srv", "auto"))
+
+    def _launch(self, agent, **kw):
+        """Lance avec un faux Popen ; renvoie (commande, texte reçu par l'agent)."""
+        real, seen = subprocess.Popen, {}
+
+        def fake(cmd, **k):
+            seen["cmd"] = cmd
+            return real(["cat"], **k)
+        with mock.patch.object(app.subprocess, "Popen", side_effect=fake), \
+                mock.patch.object(app, "readable", side_effect=lambda line: ("out", line)):      # cat renvoie l'entrée telle quelle
+            self.assertTrue(app.JOB.start(agent, self.tmp.name, "MISSION", **kw)["ok"])
+            out = self._wait(lambda o: o["meta"]["ended"])
+        return seen["cmd"], "".join(c["t"] for c in out["chunks"])
+
+    def test_every_agent_gets_the_dialogue_rule(self):
+        for a in app.console_agents():
+            cmd, text = self._launch(a["id"], target="auto")
+            everything = " ".join(cmd) + text
+            self.assertIn("RÈGLE DE DIALOGUE", everything, a["id"])
+            self.assertIn("Mode Auto", everything, a["id"])
+            self.assertIn("MISSION", text, a["id"])
+            if a["id"].startswith("gemini"):
+                self.assertIn(a["model"], cmd)
+            else:
+                self.assertNotIn("RÈGLE DE DIALOGUE", text, a["id"])  # vrai canal système
+
+    def test_follow_up_carries_previous_exchange(self):
+        app.JOB.start("claude", self.tmp.name, "QUESTION-1", command=["echo", "REPONSE-1"])
+        self._wait(lambda o: o["meta"]["ended"])
+        _, text = self._launch("claude", follow=True)
+        self.assertIn("QUESTION-1", text)
+        self.assertIn("REPONSE-1", text)
+        self.assertEqual(len(app.JOB.thread), 2)
+        _, text = self._launch("claude")                             # nouvelle mission : mémoire vide
+        self.assertNotIn("QUESTION-1", text)
+
+    def test_protected_window_is_told_to_the_agent(self):
+        with mock.patch.object(app, "sacred_window", return_value=(True, 60.0, 0.0)):
+            self.assertIn("CRÉNEAU PROTÉGÉ EN COURS", app.system_prompt("auto", "/srv", NOW))
+        self.assertNotIn("CRÉNEAU PROTÉGÉ EN COURS", app.system_prompt("auto", "/srv", NOW))
+
+    def test_gemini_stream_is_readable(self):
+        ev = lambda **k: json.dumps({"event": "step_update", "step_update": k})  # noqa: E731
+        self.assertEqual(app.readable(ev(step_type="agent_response", state="ACTIVE", text_delta="Bon")), ("out", "Bon"))
+        self.assertEqual(app.readable(ev(step_type="tool", state="ACTIVE", tool_name="run_command",
+                                         tool_info={"parameters": {"CommandLine": "ls"}})), ("err", "· run_command : ls\n"))
+        self.assertIsNone(app.readable(json.dumps({"event": "init"})))
+        self.assertIsNone(app.readable(json.dumps({"event": "result", "result": {"status": "SUCCESS"}})))
+        self.assertIn("quota", app.readable(json.dumps({"event": "result", "result": {"status": "ERROR", "error": "quota"}}))[1])
+        self.assertEqual(app.readable("texte brut\n"), ("out", "texte brut\n"))
 
 
 class TestCleanup(unittest.TestCase):
@@ -392,7 +466,8 @@ class TestBrowser(unittest.TestCase):
             self.assertTrue(self.res[name]["stopDisabled"], name)
         self.assertIn("tâche de fond", self.res["runner_only@1440"]["stopText"])
         self.assertEqual(self.res["idle@1440"]["stopText"], "Arrêter")
-        self.assertTrue(self.res["protected_idle@1440"]["runDisabled"])  # créneau : Lancer bloqué
+        self.assertFalse(self.res["protected_idle@1440"]["runDisabled"])  # créneau : confirmation au clic
+        self.assertIn("confirmation", self.res["protected_idle@1440"]["runTitle"])
         self.assertFalse(self.res["idle@1440"]["runDisabled"])
 
     def test_health_chip(self):
@@ -401,6 +476,19 @@ class TestBrowser(unittest.TestCase):
         self.assertIn("redémarrage", self.res["warn@1440"]["healthTitle"])
         self.assertEqual(self.res["crit_db_down@1440"]["healthClass"], "chip crit")
         self.assertIn("injoignable", self.res["crit_db_down@1440"]["healthTitle"])
+
+    def test_folder_groups_description_and_link(self):
+        r = self.res["idle@1440"]
+        self.assertEqual(r["groups"], ["Production", "Archives"])
+        self.assertEqual(r["firstOption"], "auto")
+        self.assertEqual((r["auto"]["href"], r["auto"]["disabled"]), (None, "true"))
+        self.assertEqual((r["horizon"]["href"], r["horizon"]["disabled"]), ("https://fidia.cloud/tv/", None))
+        self.assertEqual((r["horizon"]["target"], r["horizon"]["rel"]), ("_blank", "noopener"))
+        self.assertEqual(r["horizon"]["desc"], "Plateforme")
+        self.assertEqual(r["agents"], ["Claude", "Gemini Helium"])
+
+    def test_protected_confirm_resends(self):
+        self.assertEqual(self.res["protected_idle@1440"]["posts"], [None, True])
 
     def test_single_screen_no_tabs(self):
         for name, r in self.res.items():

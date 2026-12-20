@@ -1,8 +1,8 @@
 # Fidia Brain — Console & Autopilote
 
 ## Objectif
-Fidia Brain est la console de Clément (Fidia Patrimoine) : une page unique pour lancer un agent (Claude ou Codex)
-dans un dossier du serveur et suivre sa sortie, plus un autopilote en arrière-plan (`./brain`) qui réalise des
+Fidia Brain est la console de Clément (Fidia Patrimoine) : une page unique pour lancer un agent (Claude, Codex ou
+Gemini) dans un dossier du serveur, ou sur tout le serveur (mode Auto), et suivre sa sortie, plus un autopilote en arrière-plan (`./brain`) qui réalise des
 missions validées par les tests. Adresse : https://fidia.cloud/brain/ (service systemd `fidia-brain`,
 `127.0.0.1:9144`, derrière le relais Caddy et son mot de passe).
 
@@ -12,6 +12,8 @@ missions validées par les tests. Adresse : https://fidia.cloud/brain/ (service 
 - `index.html` : page unique à 4 blocs (dossier + badge RW/RO réel + agent + voyants « VPS/Base » et « Travail » ;
   Mission ; sortie brute ; STATE.md). `/api/health` : lecture seule (systemd, `/proc`, PostgreSQL en read-only, bloc
   `HORIZON_HEALTH`, file de l'autopilote), cache 45 s.
+- `projects.yaml`, section `console` : agents proposés et inventaire des dossiers (`label`, `description`, `status`,
+  `url`). Ce `status` d'affichage est distinct du `status: active` des projets, lu par le robot et la synchronisation.
 - `autopilot/` : registre (`registry.py`), file des missions (`taskqueue.py`, SQLite `var/brain.sqlite`), robot
   (`runner.py`), enveloppe système (`sandbox.py`), garde-fou (`scope_guard.py`), moteurs (`engines.py`),
   veille des modèles (`models.py`), import d'archives (`zip_import.py`), essais de modèle (`model_trial.py`),
@@ -23,12 +25,12 @@ missions validées par les tests. Adresse : https://fidia.cloud/brain/ (service 
 - `STATE.md` : carnet de bord de Brain (jamais celui de Fidia Horizon).
 
 ## Règles non négociables
-- Créneau protégé 23:25–01:20 (Paris) : aucune opération lourde, aucun appel à quota, aucun redémarrage ; la
-  console refuse tout lancement pendant ce créneau.
+- Créneau protégé 23:25–01:20 (Paris) : aucune opération lourde, aucun appel à quota, aucun redémarrage sans
+  validation ; la console demande une confirmation avant tout lancement, et l'agent n'écrit qu'après accord.
 - Le robot de l'autopilote n'écrit que dans les `allowed_paths` de son projet ; `var/`, `projects.yaml`, `ops/` et
   `.git` restent verrouillés pour lui.
 - La console lance l'agent directement dans le dossier choisi, avec les droits réels affichés (`RW` / `RO`) :
-  c'est à l'utilisateur de formuler une instruction adaptée. `fidia_clair_v2.html` de Horizon n'est jamais modifié.
+  tout agent reçoit `CONSIGNE` (`app.py`) : en cas d'ambiguïté ou d'impact fort, il explique et questionne avant d'agir. `fidia_clair_v2.html` de Horizon n'est jamais modifié.
 - Aucun secret dans les fichiers ; les clés restent dans l'environnement du serveur.
 - Style : français clair, pédagogique et professionnel ; « Fidia » (seul le F en majuscule), jamais « FIDIA ».
 - Pas de commit ni de redémarrage de service sans accord explicite de Clément.

@@ -14,7 +14,7 @@
 * { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; }
 body { background: var(--bg); color: var(--text); font: 14px/1.45 var(--sans);
-       display: grid; grid-template-rows: auto auto 1fr; height: 100vh; height: 100dvh; }
+       display: grid; grid-template: auto auto 1fr / minmax(0, 1fr); height: 100vh; height: 100dvh; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 button, select, textarea { font: inherit; color: inherit; }
 button { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 7px 14px; cursor: pointer; }
@@ -30,6 +30,14 @@ header { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; pa
          border-bottom: 1px solid var(--line); background: var(--panel); }
 .brand { font-weight: 700; letter-spacing: .02em; }
 .brand b { color: var(--accent); }
+.target { display: flex; flex-direction: column; gap: 2px; min-width: 0; max-width: min(100%, 78ch); }
+.target select { min-width: 0; }
+.target label { min-width: 0; max-width: 100%; }
+.target .row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+#desc { color: var(--muted); font-size: 12px; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#open { color: var(--accent); text-decoration: none; white-space: nowrap; }
+#open:hover { text-decoration: underline; }
+#open[aria-disabled="true"] { color: var(--muted); opacity: .5; cursor: not-allowed; text-decoration: none; }
 .badge { font: 600 12px var(--mono); padding: 3px 8px; border-radius: 4px; border: 1px solid; }
 .badge.rw { color: var(--ok); border-color: var(--ok); }
 .badge.ro { color: var(--ko); border-color: var(--ko); }
@@ -87,10 +95,16 @@ main { display: grid; grid-template-columns: 1fr auto; min-height: 0; }
 
 <header>
   <span class="brand">Fidia <b>Brain</b></span>
-  <label class="ctl">Dossier cible :
-    <select id="folder" aria-label="Dossier cible"></select>
-  </label>
-  <span id="rw" class="badge" role="status" title="Test réel d'écriture du système (os.access)">…</span>
+  <div class="target">
+    <div class="row">
+      <label class="ctl">Dossier cible :
+        <select id="folder" aria-label="Dossier cible" aria-describedby="desc"></select>
+      </label>
+      <span id="rw" class="badge" role="status" title="Test réel d'écriture du système (os.access)">…</span>
+      <a id="open" target="_blank" rel="noopener" aria-disabled="true">Ouvrir ↗</a>
+    </div>
+    <span id="desc"></span>
+  </div>
   <label class="ctl">Agent :
     <select id="agent" aria-label="Agent">
       <option value="claude">Claude</option>
@@ -108,6 +122,7 @@ main { display: grid; grid-template-columns: 1fr auto; min-height: 0; }
   <div class="btns">
     <button id="run" class="primary" type="button">Lancer</button>
     <button id="stop" type="button" disabled>Arrêter</button>
+    <label class="ctl" title="Coché : l'agent relit les échanges précédents, par exemple pour exécuter ce que vous validez. Décoché : nouvelle mission."><input type="checkbox" id="follow" disabled> Suite de l'échange</label>
   </div>
 </section>
 
@@ -136,13 +151,18 @@ const $ = id => document.getElementById(id);
 const api = (path, opt) => fetch('api/' + path, opt).then(r => r.json());
 let folders = [], since = 0, jobId = 0, shownEnd = -1, running = false, meta = {}, stdout = '';
 let health = null, clockOffset = 0;   // décalage horloge serveur − navigateur (secondes)
+const GROUPS = [['prod', 'Production'], ['dev', 'Développement'], ['ops', 'Opérations'], ['test', 'Tests'], ['archive', 'Archives']];
 const SOURCES = { console: 'console', runner: 'robot', 'git-sync': 'synchro GitHub' };
 
 function setStatus(text, live) { $('status').textContent = text; $('status').classList.toggle('live', !!live); }
 function currentFolder() { return folders.find(f => f.path === $('folder').value); }
 
 function showBadge() {
-  const f = currentFolder(), b = $('rw');
+  const f = currentFolder(), b = $('rw'), a = $('open');
+  $('desc').textContent = f ? f.description || f.path : '';
+  $('desc').title = f ? (f.path === 'auto' ? f.description : f.path + ' — ' + f.description) : '';
+  if (f && f.url) { a.href = f.url; a.removeAttribute('aria-disabled'); a.title = f.url; }
+  else { a.removeAttribute('href'); a.setAttribute('aria-disabled', 'true'); a.title = 'Pas de page web pour ce choix'; }
   if (!f) { b.textContent = '…'; b.className = 'badge'; return; }
   b.textContent = f.rw ? 'RW' : 'RO';
   b.className = 'badge ' + (f.rw ? 'rw' : 'ro');
@@ -152,11 +172,16 @@ async function loadFolders() {
   const d = await api('folders');
   folders = d.folders || [];
   const keep = localStorage.getItem('brain.folder');
-  $('folder').replaceChildren(...folders.map(f => new Option(f.path, f.path)));
+  const opt = f => { const o = new Option(f.label, f.path); o.title = f.path; return o; };
+  $('folder').replaceChildren(...folders.filter(f => f.path === 'auto').map(opt), ...GROUPS.map(([id, label]) => {
+    const g = document.createElement('optgroup'); g.label = label;
+    g.append(...folders.filter(f => f.status === id).map(opt)); return g;
+  }).filter(g => g.children.length));
+  $('agent').replaceChildren(...d.agents.map(a => { const o = new Option(a.label, a.id); o.title = a.model || ''; return o; }));
   if (keep && folders.some(f => f.path === keep)) $('folder').value = keep;
-  const a = localStorage.getItem('brain.agent'); if (a) $('agent').value = a;
+  const a = localStorage.getItem('brain.agent'); if (a && d.agents.some(x => x.id === a)) $('agent').value = a;
   showBadge();
-  if (d.sacred) setStatus('Créneau protégé 23:25–01:20 : lancement indisponible');
+  if (d.sacred) setStatus('Créneau protégé 23:25–01:20 : confirmation demandée au lancement');
   loadState();
 }
 
@@ -168,7 +193,7 @@ async function loadState() {
   $('state-text').textContent = d.exists ? d.text : '';
   $('state-info').textContent = d.exists
     ? 'Modifié le ' + new Date(d.mtime * 1000).toLocaleString('fr-FR') + (d.truncated ? ' · tronqué' : '')
-    : 'Aucun STATE.md dans ce dossier.';
+    : f === 'auto' ? 'Choisissez un dossier pour lire son carnet.' : 'Aucun STATE.md dans ce dossier.';
 }
 
 function write(text, cls) {
@@ -184,15 +209,15 @@ function setRunning(on) {
   updateButtons();
 }
 
-/* Arrêter : seulement pour l'agent lancé depuis cette console. Lancer : jamais pendant 23:25–01:20. */
+/* Arrêter : seulement pour l'agent lancé depuis cette console. Lancer : confirmation pendant 23:25–01:20. */
 function updateButtons() {
   const aj = health && health.active_job, prot = !!(health && health.protected_window);
   const consoleJob = running || !!(aj && aj.source === 'console');
   const bgOnly = !consoleJob && !!aj;
   $('stop').disabled = !consoleJob;
   $('stop').textContent = bgOnly ? 'Arrêter (tâche de fond : non pilotable ici)' : 'Arrêter';
-  $('run').disabled = consoleJob || prot;
-  $('run').title = prot ? 'Créneau protégé 23:25–01:20 (Paris) : lancement indisponible' : '';
+  $('run').disabled = consoleJob;
+  $('run').title = prot ? 'Créneau protégé 23:25–01:20 (Paris) : une confirmation sera demandée' : '';
 }
 
 function mmss(s) { s = Math.max(0, Math.floor(s)); return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0'); }
@@ -225,7 +250,7 @@ function renderHealth() {
   b.title = why;
   $('health-why').textContent = why + (h.db.last_bar_date ? ' — dernière barre : ' + h.db.last_bar_date : '');
   renderWork(); updateButtons();
-  if (h.protected_window && !running) setStatus('Créneau protégé 23:25–01:20 : lancement indisponible');
+  if (h.protected_window && !running && !jobId) setStatus('Créneau protégé 23:25–01:20 : confirmation demandée au lancement');
 }
 
 async function pollHealth() {
@@ -243,14 +268,16 @@ async function poll() {
     }
     for (const c of d.chunks) { write(c.t, c.s === 'err' ? 'err' : ''); if (c.s === 'out') stdout += c.t; }
     since = d.next; meta = d.meta || {};
+    $('follow').disabled = !d.turns || d.running;
     if (d.running) { setRunning(true); setStatus('En cours · ' + meta.agent + ' · ' + meta.folder, true); }
     else {
       if (running) setRunning(false);
       if (jobId && meta.ended && shownEnd !== jobId) {
         shownEnd = jobId;
+        $('follow').checked = !!d.turns && meta.target === $('folder').value;   // répondre à l'agent = suite, par défaut
         const msg = meta.stopped ? 'Arrêté' : (meta.code === 0 ? 'Terminé' : 'Terminé avec erreur (code ' + meta.code + ')');
         setStatus(msg + ' · ' + meta.agent);
-        if (meta.folder === $('folder').value) loadState();
+        if (meta.target === $('folder').value) loadState();
         api('health').then(x => { health = x; clockOffset = x.now - Date.now() / 1000; renderHealth(); });
       }
     }
@@ -261,9 +288,12 @@ async function poll() {
 $('run').onclick = async () => {
   const prompt = $('prompt').value.trim();
   if (!prompt) { $('prompt').focus(); return; }
-  const d = await api('run', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ folder: $('folder').value, agent: $('agent').value, prompt }) });
+  const send = extra => api('run', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ folder: $('folder').value, agent: $('agent').value, prompt, follow: $('follow').checked, ...extra }) });
+  let d = await send();
+  if (d.confirm && confirm(d.error + '\n\nLancer quand même ? L\'agent ne doit rien écrire sans votre validation.')) d = await send({ confirm_protected: true });
   if (!d.ok) { setStatus(d.error || 'Refusé'); return; }
+  $('prompt').select();                                // la saisie suivante remplace le message envoyé
   setRunning(true); since = 0; setStatus('Démarrage…', true);
   setTimeout(async () => { health = await api('health'); renderHealth(); }, 400);
 };
@@ -283,7 +313,7 @@ $('copy').onclick = async () => {
   catch { setStatus('Copie refusée par le navigateur'); }
 };
 
-$('folder').onchange = () => { localStorage.setItem('brain.folder', $('folder').value); showBadge(); loadState(); };
+$('folder').onchange = () => { localStorage.setItem('brain.folder', $('folder').value); $('follow').checked = false; showBadge(); loadState(); };
 $('agent').onchange = () => localStorage.setItem('brain.agent', $('agent').value);
 $('state-reload').onclick = loadState;
 $('health').onclick = () => { const w = $('health-why'); w.hidden = !w.hidden; $('health').setAttribute('aria-expanded', String(!w.hidden)); };

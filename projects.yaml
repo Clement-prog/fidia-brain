@@ -4,6 +4,8 @@
 #  - engines   : moteurs d'IA (commande, environnement, dossiers internes autorisés en écriture).
 #  - protected : chemins INTOUCHABLES (lecture seule pour le worker, contrôlés après chaque cycle).
 #  - projects  : un univers par projet, sous /srv/projects/<id>, avec ses allowed_paths.
+#  - console   : page web — agents proposés et inventaire des dossiers (label, description, status, url).
+#                `status` y est un classement d'affichage, distinct du `status: active` des projets (autopilote).
 
 version: 1
 defaults:
@@ -39,6 +41,9 @@ engines:
     - Bash,Read,Grep,Glob,Edit,Write
     - --output-format
     - text
+    system_args:
+    - --append-system-prompt
+    - '{system}'
     env:
       HOME: /root
     writable:
@@ -62,6 +67,9 @@ engines:
     - '{project_dir}'
     - '-'
     model: gpt-6.3-astra
+    system_args:
+    - --config
+    - developer_instructions={system_json}
     env:
       HOME: /home/codex
     writable:
@@ -212,3 +220,84 @@ projects:
     - '*.zip'
     - history/
     - var/
+console:
+  agents:
+  - id: claude
+    label: Claude
+    engine: claude
+  - id: codex
+    label: Codex
+    engine: codex
+  - id: gemini-helium
+    label: Gemini Helium
+    engine: gemini
+    model: gemini-helium-high
+  - id: gemini-carbon
+    label: Gemini Carbon
+    engine: gemini
+    model: gemini-4-carbon-high
+  - id: gemini-neon
+    label: Gemini Neon
+    engine: gemini
+  folders:
+  - path: /srv/fidia-horizon
+    label: Fidia Horizon
+    description: Plateforme marchés, macro et allocation du cabinet (interface /tv/, base PostgreSQL, traitements
+      de nuit).
+    status: prod
+    url: https://fidia.cloud/tv/
+  - path: /srv/fidia-think-tank-engine
+    label: Think Tank Engine
+    description: 'Moteur documentaire Fidia (archiviste, Google Drive) : service permanent, sans page web.'
+    status: prod
+    url: null
+  - path: /srv/projects/oral-trainer
+    label: Oral Trainer
+    description: 'Entraînement vocal à la prise de parole et à la négociation : en ligne, recette navigateur à terminer.'
+    status: dev
+    url: https://fidia.cloud/oral/
+  - path: /srv/fidia-brain
+    label: Fidia Brain
+    description: Cette console, l'autopilote et la synchronisation GitHub.
+    status: ops
+    url: https://fidia.cloud/brain/
+  - path: /srv/info-finance-admin
+    label: Info finance (admin)
+    description: Réglages et mémoire du profil Teams « Info finance », utilisés par les tâches Hermes.
+    status: ops
+    url: null
+  - path: /home/codex/fidia-documentation
+    label: Documentation d'exploitation
+    description: Journal des interventions, cartographie du serveur et carte des tâches programmées.
+    status: ops
+    url: null
+  - path: /srv/projects/demo-autopilote
+    label: Démo autopilote
+    description: Petit projet d'exemple pour vérifier la chaîne de l'autopilote.
+    status: test
+    url: null
+  - path: /srv/fidia-registry-verify
+    label: Vérification registre (copie)
+    description: Copie du Think Tank Engine du 20/10/2026, faite pour une relecture ; hors Git, aucun service.
+    status: test
+    url: null
+  - path: /srv/fidia-three-verify
+    label: Vérification 3 (copie)
+    description: Seconde copie de relecture du Think Tank Engine du 20/10/2026 ; hors Git, aucun service.
+    status: test
+    url: null
+  - path: /srv/fidia-morning-control
+    label: Contrôle du brief matinal
+    description: Contrôles du brief de 8h45, en pause depuis le 27/10/2026.
+    status: archive
+    url: null
+  - path: /srv/news-research-journal
+    label: Journal de recherche
+    description: Archive SQLite des rapports d'actualité du brief ; dernier ajout le 21/10/2026.
+    status: archive
+    url: null
+  - path: /srv/second-brain-clement
+    label: Second cerveau (prototype)
+    description: Prototype de recherche documentaire locale, inchangé depuis le 07/10/2026.
+    status: archive
+    url: null

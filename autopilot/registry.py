@@ -20,6 +20,8 @@ HEADER = """\
 #  - engines   : moteurs d'IA (commande, environnement, dossiers internes autorisés en écriture).
 #  - protected : chemins INTOUCHABLES (lecture seule pour le worker, contrôlés après chaque cycle).
 #  - projects  : un univers par projet, sous /srv/projects/<id>, avec ses allowed_paths.
+#  - console   : page web — agents proposés et inventaire des dossiers (label, description, status, url).
+#                `status` y est un classement d'affichage, distinct du `status: active` des projets (autopilote).
 """
 
 
