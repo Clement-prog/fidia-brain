@@ -3,7 +3,7 @@
 > À l'attention des relecteurs externes (Gemini, ChatGPT…) branchés **en lecture seule** sur les dépôts GitHub privés.
 > Objectif : comprendre l'architecture sans explorer à l'aveugle. Ce document ne contient aucun secret ; les clés
 > vivent uniquement dans l'environnement du serveur, jamais dans Git.
-> Mise à jour : 14/12/2026.
+> Mise à jour : 20/12/2026.
 
 ## 1. Vue d'ensemble du serveur
 
@@ -28,12 +28,12 @@
       │         ▼
       │   var/brain.sqlite (file de tâches, hors Git)
       │
-      └──► lecture seule ──► /srv/fidia-horizon (production financière, JAMAIS modifiée par Brain)
+      └──► console unique ──► dossier cible choisi (dont /srv/fidia-horizon), agent lancé à la demande
 ```
 
 | Brique | Rôle | Dépôt GitHub (privé) |
 |---|---|---|
-| `/srv/fidia-brain` | Console web de Clément (chat, Atelier par projet, Robot Ouvrier), CLI `./brain`, registre des projets | `Clement-prog/fidia-brain` (branche `master`) |
+| `/srv/fidia-brain` | Console web unique de Clément (agent Claude / Codex dans un dossier cible), CLI `./brain`, registre des projets | `Clement-prog/fidia-brain` (branche `master`) |
 | `/srv/projects/oral-trainer` | Application d'entraînement à l'oral (communication, négociation, leadership) | `Clement-prog/oral-trainer` (branche `brain/oral-trainer`) |
 | `/srv/projects/demo-autopilote` | Projet de démonstration du Robot Ouvrier | aucun (local) |
 | `/srv/fidia-horizon` | Plateforme d'analyse financière en production — **hors périmètre** de Brain | séparé, non concerné |
@@ -42,13 +42,12 @@
 
 | Fichier / dossier | Rôle |
 |---|---|
-| `app.py` | Serveur HTTP (bibliothèque standard), routes `/brain/api/*`, sert `index.html` et `static/`. Lancé en `python3 -I` par le service `fidia-brain`. |
-| `index.html`, `static/` | Toute l'interface (HTML/CSS/JS), liens relatifs. |
+| `app.py` | Serveur HTTP (bibliothèque standard), routes `/brain/api/{folders,state,run,stop,output,health}`, sert `index.html`, veille des modèles en tâche de fond. Lancé en `python3 -I` par le service `fidia-brain`. |
+| `index.html` | Page unique à 4 blocs (HTML/CSS/JS), liens relatifs. |
 | `brain` | CLI en français : `./brain create-project`, `add-task`, `start/stop/status`, `logs`, `check-engines`… (→ `autopilot/cli.py`). |
 | `projects.yaml` | **Registre** : `defaults`, `engines` (Claude, Codex, Gemini), `protected` (chemins intouchables), `projects` (un univers par projet : chemin, branche, `allowed_paths`, `verify_cmd`, `github_repo`, `impact_rules`). |
 | `autopilot/` | Cœur de l'autopilote (voir § 3). |
 | `ops/` | Exploitation : `sync_github_all.py` (synchronisation GitHub anti-secrets), unités systemd modèles (`fidia-brain-runner.service`, `fidia-brain-git-sync.{service,timer}`). |
-| `voice_service.py`, `user_profiles.py`, `users.yaml` | Module vocal (prévu pour être partagé avec Oral Trainer ; non branché à ce jour) et profils utilisateurs (aucune clé dans le fichier). |
 | `tests/` | Suite `unittest` (voir § 5). |
 | `STATE.md`, `PROJECT.md`, `GUIDE_UTILISATION.md` | Carnet de bord, fiche projet, guide utilisateur. |
 | `CLAUDE.md`, `GEMINI.md`, `BRIDGE.md` | Liens vers les consignes partagées d'agents (dans Horizon — lecture seule). |
@@ -114,23 +113,11 @@
 | `oral-trainer` | `oral-trainer.service` | `https://fidia.cloud/oral/` | Caddy, port local 8765, `data/` hors Git, runner Fidia Brain |
 | `demo-autopilote` | — | — | runner Fidia Brain |
 
+## 8. Console unique `brain-kiss-1.0` (20/12/2026)
 
-## Brain Studio — 2026-12-14
-
-Exception plus spécifique à `/brain*` : `/brain/studio*` → `127.0.0.1:9146` (`fidia-brain-studio.service`, codex). Code `studio/`, stockage privé `/var/lib/fidia-brain-studio/studio.sqlite`. Le relais remplace l’en-tête d’identité par l’utilisateur réellement authentifié. Lecture des projets/missions via l’API locale 9144 ; seul un POST de mission explicitement confirmé peut ajouter une tâche par le circuit existant. Aucun accès SQL direct à la base Brain, aucune commande système offerte à l’IA.
-
-Conversation et maquettes : Gemini Flash ; voix native : Gemini Live, jeton temporaire à usage unique et connexion navigateur directe, aucun enregistrement audio conservé. Configuration fournisseur chargée par systemd depuis l’environnement existant. Limites service 192 Mio / 20 % CPU ; pas de timer. Guide détaillé : `studio/GUIDE_UTILISATION.md`. Rapport : `/home/codex/fidia-audit/20261214-brain-studio/Rapport.md`.
-
-
-## Brain Studio — imports de fichiers et ZIP (2026-12-14T23:21:58+01:00)
-
-Ajout autorisé et installé : pièces jointes multiples, glisser-déposer, décompression ZIP privée, inventaire/recherche/lecture, images et aperçu HTML statique isolé. Les imports sélectionnés alimentent la conversation, la fiche, la maquette et les références d’une mission explicitement validée. Nouveau module `studio/attachments.py`, stockage `/var/lib/fidia-brain-studio/attachments/` séparé par accès ; aucun changement du schéma SQLite. Formats non lus et couverture partielle explicitement signalés. Aucun programme importé exécuté.
-
-16 tests serveur, 27 contrôles DOM/audio simulés, lecture réelle HTML/image/PDF par le modèle et parcours HTTPS ZIP réussis. Fichier de test supprimé après contrôle. Seul Studio redémarré à 23 h 20 Paris, avant le créneau protégé ; Brain, Horizon et les tâches inchangés. Rapport `/home/codex/fidia-audit/20261214-brain-imports/Rapport.md`, guide `studio/GUIDE_UTILISATION.md`. Sauvegarde `/var/backups/fidia-brain-studio/imports-20261214T222033Z`. Rendu réel sur appareil encore à confirmer ; Drive reporté.
-
-
-## Brain Studio en production — 2026-12-14T23:27:47+01:00
-
-Demande explicite utilisateur appliquée : `/brain` et `/brain/` redirigent vers `/brain/studio/`, désormais entrée principale de Brain. Console complète conservée à `/brain/console.html` avec bouton Studio ; trois liens inverses mis à jour dans Studio. Le nom de fichier conserve les chemins relatifs API/static historiques. Protection existante inchangée. Sources HTML et routage Caddy seuls modifiés ; aucun redémarrage applicatif, seul rechargement Caddy, aucune tâche ni donnée modifiée.
-
-28 contrôles DOM/audio simulés et 13 contrôles HTTPS/non-régression réussis ; JS et IDs historiques de la console conservés. Rendu appareil non certifié. Rapport `/home/codex/fidia-audit/20261214-brain-production/Rapport.md`. Sauvegarde `/var/backups/fidia-brain-studio/production-20261214T222649Z`. Les mentions antérieures « Studio aperçu » et console principale `/brain/` décrivent désormais l’état précédent. Drive reporté.
+Le module Studio (port 9146, `studio/`) et l'ancienne console « Atelier / Robot Ouvrier » sont retirés. `/brain/` sert
+une page unique à 4 blocs : dossier cible avec test d'écriture réel (`os.access`, badge `RW` / `RO`) et agent
+(Claude / Codex) ; Mission (Lancer / Arrêter) ; sortie brute stdout / stderr ; `STATE.md` du dossier choisi.
+L'agent est lancé directement dans le dossier choisi (commande de `projects.yaml`, sans enveloppe systemd), un à la
+fois, jamais pendant 23:25–01:20. L'autopilote (`./brain`, runner, synchronisation GitHub, veille des modèles) est
+inchangé. Archive avant refonte : `/root/archive_fidia_brain_20261220.tar.gz`.

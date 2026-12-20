@@ -1,5 +1,47 @@
 # Fidia Brain — STATE (mémoire de reprise de Brain lui-même)
 
+## Voyants « VPS/Base » et « Travail » `brain-kiss-1.1` — 2026-12-20T17:55+01:00
+
+<!-- brain-kiss-11-20261220 -->
+
+`GET /api/health` (lecture seule, cache 45 s santé / 5 s tâches de fond, délais 3–6 s) : `vps` (`rw_horizon`,
+`root_ro` via `/proc/mounts`, `reboot_required`, `services_down` postgresql/caddy/fidia-brain + runner si « failed »),
+`db` (`core.bar_eod` max `obs_date` en transaction read-only ; statut, fin, anomalies et quarantaines ouvertes du bloc
+`HORIZON_HEALTH` de Horizon), `badge` OK/WARN/CRIT + raisons, `active_job` (console / runner / git-sync), `last_job`,
+`work`, `protected_window` (distinct du travail). Retard du passage nocturne jugé sur son calendrier réel (mardi →
+samedi 00:25 Paris, marge 2 h) : pas de fausse alerte le week-end. Deux voyants dans la barre du haut ; pastille
+`#FF8500` clignotante seulement avec un travail actif ; Arrêter seulement pour la console ; Lancer bloqué 23:25–01:20.
+HEAD pris en charge (`curl -sI`).
+
+- [x] `bascule.sh` relancé à 17:49 Paris (sans effet sur l'existant, redémarrage de `fidia-brain` avec 1.1) ;
+      `fidia-brain-studio` disabled/inactive ; `/api/health` en production : WARN « redémarrage système en attente ».
+- [x] Tests : `test_console_kiss.py` 27 (dont banc Chromium `tests/ui_console_kiss.cjs`, API simulée), suite 171/171.
+- [x] HEAD en ligne : `fidia-brain` redémarré à 17:52 Paris avec l'accord de Clément ; `curl -sI` local 200, HTTPS 401 sans mot de passe ;
+      `/api/health` confirmé (WARN « redémarrage système en attente »).
+- [ ] Commit : en attente de l'accord de Clément.
+
+## Console unique `brain-kiss-1.0` — 2026-12-20T17:37+01:00 (EN PRODUCTION)
+
+<!-- brain-kiss-20261220 -->
+
+Plan validé par Clément le 20/12. Studio retiré du dépôt (`studio/`, `static/`, voix, profils), ancienne console
+« Atelier / Robot Ouvrier » remplacée par une page unique à 4 blocs : dossier cible + badge `RW`/`RO` réel
+(`os.access`) + agent Claude/Codex ; Mission Lancer/Arrêter ; sortie brute stdout/stderr ; `STATE.md` repliable.
+`app.py` réécrit (~300 lignes), moteurs repris de `projects.yaml`, un agent à la fois, refus 23:25–01:20, veille
+des modèles conservée. Autopilote (`./brain`, runner, git-sync, `autopilot/`, `ops/`) inchangé et vérifié.
+Archive : `/root/archive_fidia_brain_20261220.tar.gz` (+ `.sha256`, inclut `/var/lib/fidia-brain-studio/`, Caddyfile,
+unités). Horizon, PostgreSQL et `fidia_clair_v2.html` intacts (empreintes avant/après identiques).
+Écriture dans Horizon par la console : autorisée par Clément **pour ce lot uniquement**.
+
+- [x] Archive vérifiée non vide (10,9 Mo, 902 entrées) avant toute suppression.
+- [x] Refonte KISS + `tests/test_console_kiss.py` (9 tests) ; suite complète 153/153 OK.
+- [x] Test de fumée sur processus réel (port 9199) : page 200, `/srv/fidia-horizon` = `RW` réel.
+- [x] Bascule le 20/12 à 17:36 Paris, accord de Clément : Caddy sans `/brain/studio` (rechargé), `fidia-brain-studio`
+      arrêté et désactivé, `fidia-brain` redémarré ; `/brain/` 200 en local, 401 sans mot de passe en HTTPS ; 12 dossiers `RW`.
+- [ ] Commit : en attente de l'accord de Clément.
+
+Sauvegarde du Caddyfile d'avant bascule : `/root/brain_kiss_bascule/Caddyfile.avant-*`.
+
 ### Suivi nocturne complet Horizon — 2026-12-17T07:46:46+01:00
 
 <!-- brain-horizon-status-full-20261217 -->
@@ -58,15 +100,15 @@ Prochaine étape pour ce lot : essayer l’atelier sur le téléphone et l’ord
 
 > Distinct de `/srv/fidia-horizon/STATE.md`. Interdiction absolue (Clément, 12/12/2026) : l'autopilote
 > n'écrit jamais dans `/srv/fidia-horizon` ni dans un autre projet existant ; ce fichier sert donc de relais pour Brain.
-> Dernière mise à jour : 14/12/2026 07:50 Paris — [Claude Code] (mission nuit Git & impact)
+> Dernière mise à jour : 20/12/2026 17:55 Paris — [Claude Code] (voyants brain-kiss-1.1)
 
 ## 1. Où on en est & prochaine étape exacte
 
-**Prochaine étape exacte (17/12/2026) :** tâche #10 (accueil de Fidia Studio) **NON RÉALISÉE**, bloquée par le périmètre.
-Décision de Clément : ajouter ou non `- /srv/fidia-brain/studio` aux `allowed_paths` du projet `fidia-brain` dans
-`projects.yaml`, puis recréer la mission #10 à l'identique. Détail : « Relais — tâche #10 ».
+**Prochaine étape exacte (20/12/2026) :** Clément essaie la console sur https://fidia.cloud/brain/ (voyants, une
+mission courte), puis décide du commit de `brain-kiss-1.0` + `1.1` (41 changements non commités). Avant le 26/12 :
+renouveler l'authentification de la CLI Claude (`claude setup-token`). Redémarrage système (noyau) à planifier hors créneau.
 
-- [ ] Tâche #10 : encart « Par où commencer ? », bouton « Aide Studio », fiche du guide Studio et leurs tests.
+- [-] Tâche #10 (accueil de Fidia Studio) : caduque, Studio retiré le 20/12/2026 (`brain-kiss-1.0`).
 
 **Étape historique (14/12/2026, commit présent : `b829c41` ; ne pas rejouer) :** relire `var/RAPPORT_NUIT_GIT_IMPACT.md`, puis commiter les changements de la
 mission (`cd /srv/fidia-brain && git status && git add -A && git commit -m "feat(git): synchronisation GitHub
@@ -304,6 +346,16 @@ Décisions toujours en attente : (a) garder ou supprimer `/srv/projects/demo-aut
 - [x] Console web : pilotage de l'autopilote ajouté le 12/12/2026 (`brain-cockpit-1.0`, voir ci-dessus).
 
 ## 2. Journal
+- 20/12/2026 17:52 [Claude Code] `fidia-brain` redémarré (HEAD en ligne), contrôles OK, Horizon intact, aucun commit.
+- 20/12/2026 17:55 [Claude Code] `brain-kiss-1.1` : `/api/health`, voyants VPS/Base et Travail, HEAD, 171/171 tests ;
+  `bascule.sh` relancé (redémarrage de `fidia-brain`). Horizon intact. Aucun commit.
+- 20/12/2026 17:35 [Claude Code] `brain-kiss-1.0` : Studio et ancienne console retirés, console unique à 4 blocs,
+  `test_console_kiss.py`, classes de tests HTTP/UI de l'ancienne console retirées de `test_model_trial.py` et
+  `test_zip_import.py` (153/153 OK). Archive `/root/archive_fidia_brain_20261220.tar.gz`. Aucun commit, aucun
+  redémarrage, Caddy et unités systemd inchangés (bascule préparée dans `/root/brain_kiss_bascule/`).
+- 20/12/2026 17:37 [Claude Code] Bascule `brain-kiss-1.0` appliquée avec l'accord de Clément (`bascule.sh`) : Caddy
+  rechargé, `fidia-brain-studio` arrêté et désactivé, `fidia-brain` redémarré, contrôles HTTP OK. Horizon intact. Aucun commit.
+
 - 12/12/2026 10:30 [Claude Code] Autopilote livré (voir § 1). Aucun fichier de `/srv/fidia-horizon` ni d'un autre projet
   modifié ; `app.py`, `index.html`, `fidia-brain.service` inchangés. Seule création hors de Brain : `/srv/projects/`.
 
@@ -396,6 +448,13 @@ Décisions toujours en attente : (a) garder ou supprimer `/srv/projects/demo-aut
   avec la vérification `python3 -m unittest discover -s tests && python3 -m unittest discover -s studio/tests`.
 
 ## 3. Parking lot
+- (20/12) Redémarrage système en attente (paquets noyau `linux-image-6.8.0-155`, `libc6`) : à planifier hors créneau
+  avec Clément ; c'est la seule raison du WARN actuel.
+- (20/12) `autopilot/webconsole.py` : fonctions de l'ancienne console devenues mortes (chat, apports, `prompt_helper_api`
+  qui importe `user_profiles`, supprimé) ; ne garder que `zip_analyse` (CLI) et `models_tick`, en lot dédié.
+- (20/12) Après bascule : supprimer `/etc/systemd/system/fidia-brain-studio.service` et décider du sort de
+  `/var/lib/fidia-brain-studio/` (archivé, conservé en place).
+- (20/12) Console : historique des dernières exécutions (aujourd'hui, seule la dernière sortie est gardée en mémoire).
 - (17/12) Robot Ouvrier : permettre à un moteur de déclarer une tâche « bloquée » (motif affiché) au lieu d'une fausse
   validation quand la `verify_cmd` passe sans livrable.
 - (17/12) Création de mission : avertir quand la consigne cite un chemin hors des `allowed_paths` du projet.

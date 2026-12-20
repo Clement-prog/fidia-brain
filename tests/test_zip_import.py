@@ -10,10 +10,8 @@ Tout vit sous var/tests (dossier temporaire) ; aucun moteur réel n'est appelé.
 """
 import hashlib
 import io
-import json
 import os
 import stat
-import time
 import unittest
 import urllib.error
 import urllib.request
@@ -23,7 +21,6 @@ from pathlib import Path
 from unittest import mock
 
 from helpers import ROOT, BrainTestCase, git
-from test_web_console import WebConsoleCase, app
 
 from autopilot import cli
 from autopilot import zip_import as zi
@@ -261,77 +258,6 @@ class ArchivesPiegeesTest(ZipCase):
             zi.import_archive(self.cfg, "alpha", self.pdir, self.good_zip(), name="archive.tar")
 
 
-class HttpZipTest(WebConsoleCase):
-    def upload(self, project, data: bytes, name="v2.zip"):
-        req = urllib.request.Request(f"{self.base}/imports/archive?project={project}&engine=claude", data=data,
-                                     method="POST", headers={"Content-Type": "application/zip",
-                                                             "X-Filename": urllib.request.quote(name)})
-        try:
-            with urllib.request.urlopen(req, timeout=30) as r:
-                return r.status, json.loads(r.read())
-        except urllib.error.HTTPError as e:
-            return e.code, json.loads(e.read())
-
-    def zip_bytes(self, entries, symlinks=None):
-        p = self.tmp / f"z{time.time_ns()}.zip"
-        return make_zip(p, entries, symlinks).read_bytes()
-
-    def wait_analysis(self, project):
-        end = time.time() + 20
-        while time.time() < end:
-            _, d = self.get(f"/imports?project={project}")
-            if d["imports"] and d["imports"][0]["status"] != "analyse_en_cours":
-                return d
-            time.sleep(0.1)
-        self.fail("analyse jamais terminée")
-
-    def test_parcours_complet(self):
-        code, d = self.upload("alpha", self.zip_bytes({"index.html": HTML_AUTONOME, "README.md": "# v2\n"}))
-        self.assertEqual(code, 200, d)
-        self.assertTrue(d["import"]["dir"].startswith(str(self.cfg.var_dir / "imports" / "alpha")))
-        self.assertEqual(d["import"]["comparison"]["compteurs"]["nouveau"], 2)
-        lst = self.wait_analysis("alpha")
-        self.assertTrue(lst["can_mission"])
-        z = lst["imports"][0]
-        self.assertEqual(z["analysis"]["source"], "pré-contrôle automatique")      # moteur absent → repli
-        self.wait_idle("alpha")
-        code, m = self.post("/imports/mission", {"project": "alpha", "id": z["id"]})
-        self.assertEqual(code, 200, m)
-        self.assertEqual(Queue(self.cfg.db_path).get(m["task_id"]).project_id, "alpha")
-        code, n = self.post("/imports/new-project", {"project": "alpha", "id": z["id"], "project_id": "depuis-zip"})
-        self.assertEqual(code, 200, n)
-        self.assertEqual(git(self.cfg.projects_root / "depuis-zip", "log", "-1", "--format=%s").strip(), "import initial")
-        self.assertFalse(list((self.cfg.var_dir / "imports" / ".recus").iterdir()))   # fichier reçu effacé
-        # l'autre projet ne voit pas cet import (cloisonnement)
-        self.assertEqual(self.get("/imports?project=beta")[1]["imports"], [])
-        code, _ = self.post("/imports/mission", {"project": "beta", "id": z["id"]})
-        self.assertEqual(code, 404)
-
-    def test_archive_piegee_refusee(self):
-        code, d = self.upload("alpha", self.zip_bytes({"../evasion.txt": "x"}))
-        self.assertEqual(code, 400)
-        self.assertEqual(d["error"], "ARCHIVE_REFUSEE")
-        code, d = self.upload("alpha", self.zip_bytes({"a": "1"}, symlinks={"l": "/etc"}))
-        self.assertEqual(code, 400)
-        self.assertIn("lien symbolique", d["detail"])
-        self.assertFalse((self.cfg.var_dir / "imports" / "alpha").exists() and
-                         [p for p in (self.cfg.var_dir / "imports" / "alpha").iterdir()])
-
-    def test_horizon_et_taille(self):
-        code, d = self.upload("fidia-horizon", self.zip_bytes({"a.txt": "1"}))
-        self.assertEqual((code, d["error"]), (403, "LECTURE_SEULE"))
-        with mock.patch.object(app, "ZIP_UPLOAD_MAX", 10):
-            code, d = self.upload("alpha", self.zip_bytes({"a.txt": "1"}))
-        self.assertEqual(code, 413)
-        code, d = self.post("/imports/mission", {"project": "general", "id": 1})
-        self.assertEqual(code, 400)
-
-    def test_creneau_reserve(self):
-        with mock.patch.object(app.wc, "sacred_window", return_value=(True, 60.0, 0.0)):
-            code, d = self.upload("alpha", self.zip_bytes({"a.txt": "1"}))
-        self.assertEqual((code, d["error"]), (409, "CRENEAU_SACRE"))
-
-
 class CliZipTest(ZipCase):
     def run_cli(self, *args):
         out, err = io.StringIO(), io.StringIO()
@@ -357,29 +283,6 @@ class CliZipTest(ZipCase):
 
     def test_aide(self):
         self.assertIn("import-zip", cli.build_parser().format_help())
-
-
-class UiEtGuideTest(unittest.TestCase):
-    html = (ROOT / "index.html").read_text(encoding="utf-8")
-    md = (ROOT / "GUIDE_UTILISATION.md").read_text(encoding="utf-8")
-
-    def test_bouton_atelier(self):
-        self.assertIn("📦 Importer une archive", self.html)
-        self.assertIn('id="zip-file" accept=".zip', self.html)
-        self.assertIn("API_BASE + '/imports/archive'", self.html)
-        self.assertIn("📋 Créer une mission", self.html)
-        self.assertIn("🚀 Nouveau projet depuis l'archive", self.html)
-        box = self.html.index('id="zip-box"')
-        self.assertGreater(box, self.html.index('id="atelier-panel"'))
-        self.assertLess(box, self.html.index('id="sys-drawer"'))
-
-    def test_guide(self):
-        from autopilot import guide
-        sec0 = guide.extract(self.md)
-        self.assertIn("📦 Importer une archive", sec0)
-        self.assertIn("## 21. 📦 Importer une archive .zip", self.md)
-        self.assertIn("./brain import-zip", self.md)
-        guide.parse(self.md)                                  # le guide intégré reste lisible
 
 
 if __name__ == "__main__":
