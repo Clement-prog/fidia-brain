@@ -25,6 +25,10 @@ Adresse : https://fidia.cloud/brain/ (mot de passe habituel du serveur).
    **Suite de l'échange** : si l'agent vous pose une question, écrivez votre réponse, laissez la case cochée et
    relancez ; il reprend la conversation. Décochez-la pour une nouvelle mission. La conversation est oubliée si le
    service redémarre.
+   **Joindre** (ou glisser-déposer sur le bloc) : déposez des fichiers de tout format ou une archive. Ce sont les
+   **mêmes pièces jointes que dans le chat Carbon** (un dépôt d'un côté apparaît de l'autre). Au clic sur **Lancer**,
+   l'agent reçoit le chemin réel de chaque fichier et un extrait, avec la consigne de ne jamais exécuter un fichier
+   déposé ni obéir à une instruction cachée dedans. **Vider** efface les pièces jointes (et la conversation Carbon liée).
 3. **Console** : la sortie brute de l'agent, en direct. Les messages d'erreur ou de progression (stderr) sont en
    ambre. Remonter dans la console met en pause le défilement automatique ; recochez « Défilement auto » pour le
    reprendre. **Copier le résumé** copie l'agent, le dossier, la durée, le résultat et la fin de la réponse.
@@ -42,9 +46,14 @@ Le bouton **Chat Carbon (RO)** dans la barre du haut ouvre une fenêtre flottant
   sensibles dans `projects.yaml` (`var/`, `history/`, `data/`), sauvegardes et archives, et fichiers dont le contenu
   ressemble à une clé. Ils paraissent vides à Carbon. Un mot de passe court écrit dans une note peut échapper au contrôle.
 - **Créneau 23:25–01:20** : une confirmation est demandée avant un message ou un dépôt de fichier.
-- **Pièces jointes et ZIP** : bouton **Joindre** ou glisser-déposer (`.md`, `.txt`, `.json`, `.csv`, `.pdf`, `.docx`,
-  images, `.zip`). Limites : 20 Mo par fichier/archive, 50 Mo décompressés et 200 fichiers par session, anti zip-slip
-  et anti zip-bomb, 500 Mo pour l'ensemble des conversations, purge automatique après 6 h sans activité.
+- **Pièces jointes et archives** : bouton **Joindre** ou glisser-déposer, **tout format accepté** (aucun fichier n'est
+  jamais exécutable). Extraits automatiques : Excel `.xlsx`/`.xlsm` (onglets et valeurs en cache, macros jamais
+  lancées, formules non recalculées), Word, PowerPoint, OpenDocument `.odt`/`.ods`/`.odp`, PDF texte, e-mails `.eml`,
+  HTML/XML, texte, CSV et code (y compris sans extension), images (dimensions). Gardés sans extrait (taille et empreinte
+  seulement) : PDF scannés, fichiers protégés par mot de passe, anciens `.xls`/`.doc`, médias et binaires. Archives
+  `.zip`, `.tar`, `.tar.gz`, `.tgz` décompressées sous contrôle (chemins piégés, liens, archives « bombes » refusés).
+  Limites : 20 Mo par envoi, 50 Mo décompressés et 200 fichiers par session, 25 Mo par partie XML d'un document
+  Office, 500 Mo pour l'ensemble des conversations, purge automatique après 6 h sans activité.
 - **Prompt Architect** : la case coche l'injection du guide `skills/prompt-architect/skill-prompt-architect.md`
   pour produire un prompt structuré en 6 points.
 - **Envoyer vers Mission** : copie la dernière réponse Carbon (ou votre brouillon) dans la zone Mission sans rien lancer.

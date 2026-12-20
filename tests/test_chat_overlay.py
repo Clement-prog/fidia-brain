@@ -139,9 +139,11 @@ class TestIngest(unittest.TestCase):
         self.assertEqual(cm.exception.code, 413)
 
     def test_extension_size_and_session_validation(self):
-        with self.assertRaises(ci.IngestError) as cm:
-            ci.ingest_bytes(self.base, self.sid, "evil.exe", b"MZ")
-        self.assertEqual(cm.exception.code, 415)
+        res = ci.ingest_bytes(self.base, self.sid, "evil.exe", b"MZ\x90\x00\x03")      # tout format : gardé, jamais lancé
+        e = res["added"][0]
+        self.assertEqual((e["statut"], e["extrait"]), ("binaire", ""))
+        self.assertIn("exécutable Windows", e["info"])
+        self.assertEqual(os.stat(e["chemin"]).st_mode & 0o777, 0o644)
         with self.assertRaises(ci.IngestError) as cm:
             ci.ingest_bytes(self.base, self.sid, "huge.txt", b"x" * (ci.MAX_UPLOAD_BYTES + 1))
         self.assertEqual(cm.exception.code, 413)
@@ -300,6 +302,170 @@ class TestIngest(unittest.TestCase):
         self.assertEqual(fields["session_id"], self.sid)
         self.assertEqual(len(files), 1)
         self.assertEqual(files[0][1:], ("a.txt", b"hello world"))
+
+
+SML = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
+
+
+def _make_xlsx(macro: bool = False, doctype: str = "") -> bytes:
+    entries = [
+        ("xl/workbook.xml", (f'<workbook xmlns="{SML}" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/'
+                             'relationships"><sheets><sheet name="Synthese" sheetId="1" r:id="rId1"/>'
+                             '<sheet name="Equity GPS" sheetId="2" r:id="rId2" state="hidden"/></sheets></workbook>').encode(), None),
+        ("xl/_rels/workbook.xml.rels", b'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+         b'<Relationship Id="rId1" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Target="/xl/worksheets/s2.xml"/>'
+         b'</Relationships>', None),
+        ("xl/sharedStrings.xml", (doctype + f'<sst xmlns="{SML}"><si><t>Pays</t></si><si><t>Score</t></si>'
+                                  '<si><r><t>Fra</t></r><r><t>nce</t></r></si></sst>').encode(), None),
+        ("xl/worksheets/sheet1.xml", (f'<worksheet xmlns="{SML}"><sheetData><row r="1"><c r="A1" t="s"><v>0</v></c>'
+                                      '<c r="B1" t="s"><v>1</v></c></row><row r="2"><c r="A2" t="s"><v>2</v></c>'
+                                      '<c r="B2"><f>SUM(Z1:Z9)</f><v>7.5</v></c></row></sheetData></worksheet>').encode(), None),
+        ("xl/worksheets/s2.xml", (f'<worksheet xmlns="{SML}"><sheetData><row><c t="inlineStr"><is><t>USA</t></is></c>'
+                                  '<c t="b"><v>1</v></c></row></sheetData></worksheet>').encode(), None),
+    ]
+    if macro:
+        entries.append(("xl/vbaProject.bin", b"\x00macro", None))
+    return _make_zip(entries)
+
+
+def _make_pptx() -> bytes:
+    a = "http://schemas.openxmlformats.org/drawingml/2006/main"
+    slide = lambda t: f'<p:sld xmlns:p="p" xmlns:a="{a}"><a:p><a:r><a:t>{t}</a:t></a:r></a:p></p:sld>'.encode()
+    return _make_zip([("ppt/slides/slide2.xml", slide("Allocation"), None), ("ppt/slides/slide1.xml", slide("Titre deck"), None),
+                      ("ppt/notesSlides/notesSlide1.xml", slide("Note orateur"), None)])
+
+
+def _make_odf(kind: str) -> bytes:
+    ns = ('xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" '
+          'xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" '
+          'xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0"')
+    if kind == "ods":
+        body = ('<table:table table:name="Taux"><table:table-row><table:table-cell><text:p>Bund</text:p></table:table-cell>'
+                '<table:table-cell><text:p>2,6</text:p></table:table-cell>'
+                '<table:table-cell table:number-columns-repeated="1000"/></table:table-row></table:table>')
+    else:
+        body = '<text:h>Note</text:h><text:p>Bonjour<text:s/>Joris</text:p>'
+    xml = f'<office:document-content {ns}><office:body><office:text>{body}</office:text></office:body></office:document-content>'
+    return _make_zip([("mimetype", b"application/vnd.oasis.opendocument", None), ("content.xml", xml.encode(), None)])
+
+
+def _make_tgz(members) -> bytes:
+    import tarfile
+    buf = io.BytesIO()
+    with tarfile.open(fileobj=buf, mode="w:gz") as tf:
+        for name, data, kind in members:
+            info = tarfile.TarInfo(name)
+            info.mode = 0o755
+            if kind == "sym":
+                info.type, info.linkname = tarfile.SYMTYPE, "/etc/passwd"
+                tf.addfile(info)
+            elif kind == "fifo":
+                info.type = tarfile.FIFOTYPE
+                tf.addfile(info)
+            else:
+                info.size = len(data)
+                tf.addfile(info, io.BytesIO(data))
+    return buf.getvalue()
+
+
+EML = (b"From: Alice <a@exemple.fr>\r\nTo: b@exemple.fr\r\nSubject: Point marche\r\nMIME-Version: 1.0\r\n"
+       b"Content-Type: multipart/mixed; boundary=X\r\n\r\n--X\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n"
+       b"Corps du message\r\n--X\r\nContent-Type: application/pdf\r\nContent-Disposition: attachment; filename=note.pdf"
+       b"\r\n\r\nJVBERi0=\r\n--X--\r\n")
+
+
+class TestFormatsUniversels(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.base = pathlib.Path(self.tmp.name)
+        self.sid = ci.new_session_id()
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def add(self, name, data):
+        return ci.ingest_bytes(self.base, self.sid, name, data)["added"]
+
+    def test_xlsx_onglets_et_valeurs_en_cache(self):
+        e = self.add("egps.xlsm", _make_xlsx(macro=True))[0]
+        self.assertEqual(e["statut"], "lu", e["info"])
+        self.assertIn("2 onglet(s) : Synthese, Equity GPS", e["info"])
+        self.assertIn("macros présentes, jamais exécutées", e["info"])
+        self.assertIn("Pays | Score", e["extrait"])
+        self.assertIn("France | 7.5", e["extrait"])                   # valeur en cache, formule jamais évaluée
+        self.assertNotIn("SUM", e["extrait"])
+        self.assertIn("« Equity GPS » (masqué)", e["extrait"])
+        self.assertIn("USA | VRAI", e["extrait"])
+
+    def test_xlsx_entites_refusees_et_chiffre(self):
+        bomb = '<!DOCTYPE sst [<!ENTITY a "aaaaaaaaaa"><!ENTITY b "&a;&a;&a;&a;&a;&a;">]>'
+        e = self.add("piege.xlsx", _make_xlsx(doctype=bomb))[0]
+        self.assertEqual(e["statut"], "erreur")
+        self.assertIn("entités", e["info"])
+        e = self.add("protege.xlsx", b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1" + b"\x00" * 64)[0]
+        self.assertEqual(e["statut"], "erreur")
+        self.assertIn("mot de passe", e["info"])
+
+    def test_xlsx_partie_trop_lourde(self):
+        with mock.patch.object(ci, "MAX_OFFICE_XML_BYTES", 100):
+            e = self.add("gros.xlsx", _make_xlsx())[0]
+        self.assertEqual(e["statut"], "erreur")
+        self.assertIn("trop volumineuse", e["info"])
+
+    def test_pptx_odt_ods_eml_html(self):
+        p = self.add("deck.pptx", _make_pptx())[0]
+        self.assertEqual(p["statut"], "lu", p["info"])
+        self.assertLess(p["extrait"].index("Titre deck"), p["extrait"].index("Allocation"))
+        self.assertIn("[Notes] Note orateur", p["extrait"])
+        o = self.add("note.odt", _make_odf("odt"))[0]
+        self.assertIn("Bonjour Joris", o["extrait"])
+        s = self.add("taux.ods", _make_odf("ods"))[0]
+        self.assertIn("Bund | 2,6", s["extrait"])
+        m = self.add("mail.eml", EML)[0]
+        self.assertIn("Sujet : Point marche", m["extrait"])
+        self.assertIn("Corps du message", m["extrait"])
+        self.assertIn("note.pdf (application/pdf)", m["extrait"])
+        h = self.add("page.html", b"<html><script>alert(1)</script><h1>Titre</h1><p>A &amp; B</p></html>")[0]
+        self.assertEqual(h["extrait"], "Titre\nA & B")
+
+    def test_texte_sans_extension_et_binaire(self):
+        t = self.add("LISEZMOI", "Réunion à 9h".encode())[0]
+        self.assertEqual((t["statut"], t["extrait"]), ("lu", "Réunion à 9h"))
+        b = self.add("donnees.bin", bytes(range(256)) * 4)[0]
+        self.assertEqual(b["statut"], "binaire")
+        for f in (t, b):
+            self.assertEqual(os.stat(f["chemin"]).st_mode & 0o111, 0)
+
+    def test_tar_gz_valide_et_pieges(self):
+        added = self.add("lot.tar.gz", _make_tgz([("d/a.txt", b"bonjour", None), ("run.sh", b"echo x", None)]))
+        self.assertEqual(sorted(a["nom"] for a in added), ["d/a.txt", "run.sh"])
+        for a in added:
+            self.assertEqual(os.stat(a["chemin"]).st_mode & 0o777, 0o644)
+            self.assertEqual(a["origine"], "lot.tar.gz")
+        sdir = ci.session_dir(self.base, self.sid)
+        self.assertEqual(list(sdir.glob("tmp_*")), [])                     # archive brute effacée
+        before = sorted(p.name for p in sdir.rglob("*"))
+        for name, members in (("slip.tgz", [("../evil", b"x", None)]), ("abs.tgz", [("/etc/x", b"x", None)]),
+                              ("lien.tgz", [("ok.txt", b"x", None), ("l", b"", "sym")]),
+                              ("tube.tgz", [("f", b"", "fifo")])):
+            with self.assertRaises(ci.IngestError, msg=name):
+                self.add(name, _make_tgz(members))
+        with self.assertRaises(ci.IngestError) as cm:                     # bombe : 30 Mo de zéros
+            self.add("bombe.tgz", _make_tgz([("z.bin", b"\x00" * (30 * 1024 * 1024), None)]))
+        self.assertEqual(cm.exception.code, 422)
+        self.assertEqual(sorted(p.name for p in sdir.rglob("*")), before)  # tout ou rien
+        with self.assertRaises(ci.IngestError):
+            self.add("faux.tgz", b"pas une archive")
+
+    def test_contexte_mission_chemin_reel(self):
+        self.add("a.txt", b"bonjour")
+        real = ci.build_context(self.base, self.sid, mount_root=None)
+        sdir = str(ci.session_dir(self.base, self.sid))
+        self.assertIn(f"→ {sdir}/a.txt", real)
+        self.assertIn("n'exécute jamais", real)
+        ro = ci.build_context(self.base, self.sid)
+        self.assertNotIn(sdir, ro)
+        self.assertIn(cs.UPLOAD_MOUNT + "/a.txt", ro)
 
 
 class TestPromptArchitectAndSandbox(unittest.TestCase):
@@ -531,6 +697,31 @@ class TestChatHTTP(unittest.TestCase):
             self.assertEqual(self._upload([("a.txt", b"x")])[0], 500)
         self.assertEqual(self._upload([(f"{i}.txt", b"x") for i in range(app.MAX_FILES_PER_REQUEST + 1)])[0], 413)
 
+    def test_lancer_mission_avec_pieces_jointes(self):
+        code, d = self._upload([("tableau.csv", b"a,b\n1,2")])
+        self.assertEqual(code, 200, d)
+        sid = d["session_id"]
+        seen = {}
+
+        def fake_start(agent, folder, prompt, **kw):
+            seen.update(kw, agent=agent, folder=folder)
+            return {"ok": True, "id": 1}
+        with mock.patch.object(app, "console_agents", return_value=[{"id": "claude"}]), \
+                mock.patch.object(app.JOB, "start", side_effect=fake_start):
+            code, r = self._post_json("api/run", {"agent": "claude", "folder": "auto", "prompt": "Analyse",
+                                                  "session_id": sid})
+            self.assertEqual(code, 200, r)
+            self.assertIn(str(self.base / sid / "tableau.csv"), seen["attachments"])
+            self.assertIn("a,b", seen["attachments"])
+            seen.clear()
+            self._post_json("api/run", {"agent": "claude", "folder": "auto", "prompt": "Sans pièce"})
+            self.assertEqual(seen["attachments"], "")
+            code, r = self._post_json("api/run", {"agent": "claude", "folder": "auto", "prompt": "x",
+                                                  "session_id": "../etc"})
+            self.assertEqual(code, 400)
+        system = app.system_prompt("auto", "/srv", time.time(), "PIÈCES JOINTES X")
+        self.assertTrue(system.endswith("PIÈCES JOINTES X"))
+
     def test_send_empty_rejected(self):
         code, res = self._post_json("api/chat/send", {"prompt": "   "})
         self.assertEqual(code, 400)
@@ -556,8 +747,18 @@ class TestChatUI(unittest.TestCase):
         ups = [c for c in o["calls"] if c["name"] == "upload"]
         self.assertEqual([c["ok"] for c in ups], [False, True, True, True])       # une confirmation pour le lot
         self.assertTrue(all(c["files"] == 1 and c["sid"] for c in ups))           # un fichier par envoi, même session
-        self.assertEqual(o["dialogs"], 2)
+        self.assertEqual((o["dialogsChat"], o["dialogs"]), (2, 3))               # + 1 confirmation côté Mission
         self.assertEqual(o["late"], "Bonjour Clement")                            # sondage en retard : pas de doublon
+        # Bloc Mission : Joindre sans filtre de format, panier partagé avec Carbon, session transmise à « Lancer ».
+        self.assertEqual((o["missionAccept"], o["chatAccept"]), (None, None))
+        self.assertIn("egps.xlsx (lu)", o["missionPills"])
+        self.assertIn("Vider", o["missionPills"])
+        self.assertEqual(o["chatPills"], "egps.xlsx (lu)")
+        mc = o["mission_calls"]
+        self.assertEqual([c["name"] for c in mc], ["upload", "upload", "run"])
+        self.assertTrue(all(c["header"] == "1" for c in mc if c["name"] == "upload"))
+        self.assertEqual(json.loads(mc[-1]["body"])["session_id"], "a" * 32)
+        self.assertEqual(o["overflowMission"], [{"x": False, "y": False}] * 2)   # 390 px puis 1440 px
 
 
 if __name__ == "__main__":

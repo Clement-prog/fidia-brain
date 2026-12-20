@@ -61,6 +61,12 @@ header { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; pa
 #prompt { flex: 1; min-height: 64px; max-height: 30vh; resize: vertical; background: var(--panel);
           border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; }
 #mission .btns { display: flex; flex-direction: column; gap: 8px; }
+#mission { flex-wrap: wrap; }
+#mission.drag-over { box-shadow: inset 0 0 0 2px var(--accent); }
+#mission-files { flex-basis: 100%; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px;
+                 max-height: 64px; overflow: auto; font-size: 11.5px; color: var(--muted); }
+#mission-files[hidden] { display: none; }
+#mission-files button { padding: 2px 8px; font-size: 11.5px; }
 
 /* 3. Console + 4. Carnet */
 main { display: grid; grid-template-columns: 1fr auto; min-height: 0; }
@@ -118,8 +124,8 @@ main { display: grid; grid-template-columns: 1fr auto; min-height: 0; }
 #chat-compose .stack { display: flex; flex-direction: column; gap: 4px; }
 
 @media (max-width: 760px) {
-  #mission { flex-direction: column; }
-  #mission .btns { flex-direction: row; }
+  #mission { flex-direction: column; flex-wrap: nowrap; }
+  #mission .btns { flex-direction: row; flex-wrap: wrap; }
   main { grid-template-columns: 1fr; grid-template-rows: 1fr auto; }
   #state, #state[open] { width: auto; border-left: 0; border-top: 1px solid var(--line); max-height: 45vh; }
   #state:not([open]) summary { writing-mode: horizontal-tb; }
@@ -161,8 +167,11 @@ main { display: grid; grid-template-columns: 1fr auto; min-height: 0; }
   <div class="btns">
     <button id="run" class="primary" type="button">Lancer</button>
     <button id="stop" type="button" disabled>Arrêter</button>
+    <input id="mission-file-input" type="file" multiple hidden>
+    <button id="mission-attach" type="button" title="Joindre des fichiers ou une archive (.zip, .tar.gz) : tout format, 20 Mo max par envoi. Partagés avec le chat Carbon (RO) et transmis à l'agent au lancement.">Joindre</button>
     <label class="ctl" title="Coché : l'agent relit les échanges précédents, par exemple pour exécuter ce que vous validez. Décoché : nouvelle mission."><input type="checkbox" id="follow" disabled> Suite de l'échange</label>
   </div>
+  <div id="mission-files" aria-label="Pièces jointes" hidden></div>
 </section>
 
 <main>
@@ -193,13 +202,13 @@ main { display: grid; grid-template-columns: 1fr auto; min-height: 0; }
     <button id="chat-close" type="button" aria-label="Fermer le chat">×</button>
   </div>
   <div id="chat-log" aria-live="polite">
-    <div class="chat-msg sys">Carbon lit seulement les dossiers de l’inventaire (secrets et bases masqués) et vos pièces jointes, sans rien modifier. Déposez des fichiers ou un .zip ici.</div>
+    <div class="chat-msg sys">Carbon lit seulement les dossiers de l’inventaire (secrets et bases masqués) et vos pièces jointes, sans rien modifier. Déposez ici des fichiers de tout format ou une archive (.zip, .tar.gz) : ils sont aussi visibles dans Mission.</div>
   </div>
   <div id="chat-files" hidden></div>
   <div id="chat-tools">
     <label class="ctl" title="Applique le gabarit skills/prompt-architect/skill-prompt-architect.md"><input type="checkbox" id="chat-arch"> Prompt Architect</label>
-    <input id="chat-file-input" type="file" multiple hidden accept=".md,.txt,.json,.csv,.pdf,.docx,.png,.jpg,.jpeg,.webp,.gif,.zip">
-    <button id="chat-attach" type="button" title="Formats : md, txt, json, csv, pdf, docx, images, zip (20 Mo max)">Joindre</button>
+    <input id="chat-file-input" type="file" multiple hidden>
+    <button id="chat-attach" type="button" title="Tout format, archives .zip / .tar.gz décompressées (20 Mo max par envoi). Partagés avec Mission.">Joindre</button>
     <span class="grow"></span>
     <button id="chat-to-mission" type="button" title="Copier le dernier prompt ou message dans la zone Mission (sans lancer)">Envoyer vers Mission</button>
   </div>
@@ -358,7 +367,8 @@ $('run').onclick = async () => {
   const prompt = $('prompt').value.trim();
   if (!prompt) { $('prompt').focus(); return; }
   const send = extra => api('run', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ folder: $('folder').value, agent: $('agent').value, prompt, follow: $('follow').checked, ...extra }) });
+    body: JSON.stringify({ folder: $('folder').value, agent: $('agent').value, prompt, follow: $('follow').checked,
+                           session_id: chat.count ? chat.sid : null, ...extra }) });
   let d = await send();
   if (d.confirm && confirm(d.error + '\n\nLancer quand même ? L\'agent ne doit rien écrire sans votre validation.')) d = await send({ confirm_protected: true });
   if (!d.ok) { setStatus(d.error || 'Refusé'); return; }
@@ -392,11 +402,11 @@ $('out').addEventListener('scroll', () => {            // remonter dans la sorti
   const o = $('out'); if (running && o.scrollTop + o.clientHeight < o.scrollHeight - 40) $('autoscroll').checked = false;
 });
 
-loadFolders().then(() => { poll(); pollHealth(); });
+loadFolders().then(() => { poll(); pollHealth(); refreshChatFiles(); });
 
 /* ---------------- Chat flottant Carbon (RO) + ingestion + voix navigateur ---------------- */
 const chat = {
-  open: false, sid: localStorage.getItem('brain.chat_sid') || '', since: 0, jobId: 0,
+  open: false, sid: localStorage.getItem('brain.chat_sid') || '', since: 0, jobId: 0, count: 0,
   running: false, uploading: false, poll: 0, shownEnd: -1, lastBotText: '', voiceOn: false, pollTimer: null,
   recognition: null, listening: false, activeBotEl: null, activeErrEl: null,
 };
@@ -444,18 +454,29 @@ function addChatMsg(text, cls) {
   return el;
 }
 
+/* Un seul panier de pièces jointes (session brain.chat_sid), affiché dans Mission et dans le chat Carbon. */
 function renderChatFiles(manifest) {
-  const box = $('chat-files');
   const files = (manifest && manifest.files) || [];
-  if (!files.length) { box.hidden = true; box.replaceChildren(); return; }
-  box.hidden = false;
-  box.replaceChildren(...files.map(f => {
+  chat.count = files.length;
+  const pills = () => files.map(f => {
     const p = document.createElement('span');
     p.className = 'chat-pill' + (f.statut === 'erreur' || f.statut === 'non_lu' ? ' ko' : '');
     p.textContent = f.nom + ' (' + f.statut + ')';
     p.title = (f.info || '') + (f.origine && f.origine !== 'direct' ? ' · ' + f.origine : '');
     return p;
-  }));
+  });
+  for (const id of ['chat-files', 'mission-files']) {
+    const box = $(id);
+    box.hidden = !files.length;
+    box.replaceChildren(...(files.length ? pills() : []));
+  }
+  if (files.length) {
+    const clear = document.createElement('button');
+    clear.type = 'button'; clear.id = 'mission-clear'; clear.textContent = 'Vider';
+    clear.title = 'Effacer les pièces jointes (et la conversation Carbon liée)';
+    clear.onclick = () => { if (confirm('Effacer les ' + files.length + ' pièce(s) jointe(s) et la conversation Carbon liée ?')) $('chat-reset').click(); };
+    $('mission-files').prepend(clear);
+  }
 }
 
 async function refreshChatFiles() {
@@ -504,6 +525,8 @@ async function uploadChatFiles(fileList) {
       errors.push(...(d.errors && d.errors.length ? d.errors.map(e => e.nom + ' — ' + e.error) : d.ok ? [] : [f.name + ' — ' + d.error]));
     }
     setChatStatus(manifest ? manifest.count + ' fichier(s) prêts en RO' : 'Import refusé');
+    setStatus(manifest ? manifest.count + ' pièce(s) jointe(s) prête(s)' + (errors.length ? ' · ' + errors.length + ' refus' : '')
+                       : 'Pièce jointe refusée : ' + errors.join(' ; '));
   } catch {
     errors.push('erreur réseau pendant l’import');
     setChatStatus('Erreur réseau pendant l’import');
@@ -587,6 +610,16 @@ overlay.addEventListener('drop', e => {
   if (e.dataTransfer && e.dataTransfer.files) uploadChatFiles(e.dataTransfer.files);
 });
 
+$('mission-attach').onclick = () => $('mission-file-input').click();
+$('mission-file-input').onchange = e => { uploadChatFiles(e.target.files); e.target.value = ''; };
+const missionBox = $('mission');
+missionBox.addEventListener('dragover', e => { e.preventDefault(); missionBox.classList.add('drag-over'); });
+missionBox.addEventListener('dragleave', e => { if (e.target === missionBox) missionBox.classList.remove('drag-over'); });
+missionBox.addEventListener('drop', e => {
+  e.preventDefault(); missionBox.classList.remove('drag-over');
+  if (e.dataTransfer && e.dataTransfer.files) uploadChatFiles(e.dataTransfer.files);
+});
+
 $('chat-send').onclick = async () => {
   const prompt = $('chat-input').value.trim();
   if (!prompt || chat.running) { $('chat-input').focus(); return; }
@@ -633,6 +666,7 @@ $('chat-reset').onclick = async () => {
   addChatMsg('Nouvelle conversation Carbon RO.', 'sys');
   renderChatFiles(null);
   setChatStatus('Session réinitialisée');
+  setStatus('Pièces jointes effacées');
 };
 
 $('chat-to-mission').onclick = () => {

@@ -168,7 +168,7 @@ REPÈRES
 """
 
 
-def system_prompt(target: str, folder: str, now: float) -> str:
+def system_prompt(target: str, folder: str, now: float, attachments: str = "") -> str:
     from datetime import datetime
     parts = [CONSIGNE, "CONTEXTE DE CETTE MISSION",
              "Heure de Paris au lancement : " + datetime.fromtimestamp(now, PARIS).strftime("%d/%m/%Y %H:%M")]
@@ -181,7 +181,24 @@ def system_prompt(target: str, folder: str, now: float) -> str:
                   for f in folders()]
     else:
         parts.append(f"Dossier cible choisi par Clément : {folder}. Si la demande vise visiblement autre chose, demande avant d'écrire.")
+    if attachments:
+        parts += ["", attachments]
     return "\n".join(parts)
+
+
+def mission_attachments(session_id) -> tuple[str, str | None]:
+    """(bloc des pièces jointes avec chemins réels, erreur). Session absente ou vide : bloc vide."""
+    if not session_id:
+        return "", None
+    try:
+        base_dir = chat_ingest.default_base_dir()
+        sid = chat_ingest.valid_session_id(session_id)
+        if not chat_ingest.session_dir(base_dir, sid).is_dir():
+            return "", None
+        chat_ingest.touch_session(base_dir, sid)
+        return chat_ingest.build_context(base_dir, sid, mount_root=None), None
+    except chat_ingest.IngestError as exc:
+        return "", str(exc)
 
 
 def with_system(spec: dict, cmd: list[str], system: str, message: str) -> tuple[list[str], str]:
@@ -270,7 +287,8 @@ class Job:
             meta["code"] = code
             meta["ended"] = time.time()
 
-    def start(self, agent: str, folder: str, prompt: str, command=None, target=None, follow=False) -> dict:
+    def start(self, agent: str, folder: str, prompt: str, command=None, target=None, follow=False,
+              attachments: str = "") -> dict:
         with self.lock:
             if self.running():
                 return {"ok": False, "error": "Un agent tourne déjà. Arrêtez-le d'abord."}
@@ -282,7 +300,7 @@ class Job:
                 return {"ok": False, "error": f"Agent indisponible sur le serveur : {agent}"}
             cmd, extra_env, _ = eng.build(spec, folder)
             unset = eng.unset_env(spec)
-            cmd, message = with_system(spec, cmd, system_prompt(target or folder, folder, time.time()),
+            cmd, message = with_system(spec, cmd, system_prompt(target or folder, folder, time.time(), attachments),
                                        with_thread(thread, prompt))
             stdin_text = eng.encode_prompt(spec, message)
             decode = eng.io_mode(spec) == "stream-json"
@@ -1050,7 +1068,11 @@ class Handler(BaseHTTPRequestHandler):
             if sacred_window(time.time())[0] and body.get("confirm_protected") is not True:
                 return self._json({"ok": False, "confirm": True, "error": "Créneau protégé 23:25–01:20 (Paris) : les "
                                    "traitements de nuit ont la priorité. Confirmation nécessaire pour lancer."}, 423)
-            res = JOB.start(agent, folder, prompt, target=target, follow=body.get("follow") is True)
+            attachments, err = mission_attachments(body.get("session_id"))
+            if err:
+                return self._json({"ok": False, "error": err}, 400)
+            res = JOB.start(agent, folder, prompt, target=target, follow=body.get("follow") is True,
+                            attachments=attachments)
             return self._json(res, 200 if res["ok"] else 409)
         if p == "/api/stop":
             return self._json(JOB.stop())

@@ -1,5 +1,31 @@
 # Fidia Brain — STATE (mémoire de reprise de Brain lui-même)
 
+## Pièces jointes universelles Mission + Carbon — 2026-12-20T22:45+01:00 (ÉCRIT, NON REDÉMARRÉ, NON COMMITÉ)
+
+<!-- brain-attachments-universal-20261220 -->
+
+[Claude Code] Mission « dépôt de tout fichier » lancée par Clément depuis la console (`/srv/fidia-brain` seulement).
+Constat à l'ouverture : les deux sections ci-dessous marquées « NON COMMITÉ » sont en fait dans le commit `3802309`
+(arbre propre, 1 commit d'avance sur `origin`, non poussé).
+
+- **État stable** :
+  - `autopilot/chat_ingest.py` : plus de refus 415, tout fichier est gardé en 0644 avec taille et SHA-256 ; statut
+    `binaire` pour ce qui n'a pas d'extrait. Lecteurs XML en flux (DOCTYPE refusé, profondeur ≤ 200, 25 Mo par partie) :
+    Excel (onglets, valeurs en cache, macros signalées), PowerPoint (+ notes), OpenDocument, `.eml`, HTML/XML/SVG,
+    texte UTF-8 détecté sans extension. Archives `.tar`/`.tar.gz`/`.tgz` (mêmes refus que le `.zip`, tout ou rien).
+    `build_context(..., mount_root=None)` donne les chemins réels (Mission) ; par défaut `/pieces-jointes` (Carbon).
+  - `app.py` : `POST /api/run` accepte `session_id` → bloc des pièces jointes ajouté à la consigne système de l'agent.
+  - `index.html` : **Joindre**, glisser-déposer, pastilles et **Vider** dans Mission ; même panier que Carbon
+    (`brain.chat_sid`) ; filtre de format retiré du chat.
+  - `chat_sandbox.py` et `projects.yaml` non modifiés. Sauvegarde : `var/sauvegarde_pieces_jointes_20261220_2129/`.
+- [x] Suite complète `python3 -m unittest discover -s tests` : 244/244 (dont `TestFormatsUniversels`, `/api/run` avec
+      pièces jointes, banc Chromium Mission 390 / 1440 px sans débordement).
+- [x] Gros classeur synthétique (14 Mo de textes partagés, 30 000 lignes) lu en 0,7 s.
+- [ ] Non vérifié : un vrai classeur Equity GPS et un vrai envoi depuis le navigateur (service non redémarré).
+- [ ] **Prochaine étape exacte** : Clément relit ce compte rendu, puis décide du redémarrage différé
+      (`systemd-run --on-active=20 systemctl restart fidia-brain`) et du commit.
+- Parking lot : OCR des PDF scannés (aucun moteur installé) ; extraction des pièces jointes contenues dans un `.eml`.
+
 ## Chat Carbon RO : corrections de l'audit — 2026-12-20 (ÉCRIT, NON REDÉMARRÉ, NON COMMITÉ)
 
 <!-- brain-chat-overlay-audit-20261220 -->

@@ -13,7 +13,8 @@ const PW = process.env.BRAIN_PLAYWRIGHT || '/opt/fidia-playwright/node_modules/p
   const page = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage();
   page.on('pageerror', e => out.errors.push(e.message));
   page.on('dialog', d => { out.dialogs++; d.accept(); });
-  let answered = false;
+  let answered = false, phase = 'chat';
+  out.mission_calls = [];
   await page.route('**/*', route => {
     const req = route.request(), p = new URL(req.url()).pathname, h = req.headers();
     const json = o => route.fulfill({ contentType: 'application/json', body: JSON.stringify(o) });
@@ -26,6 +27,12 @@ const PW = process.env.BRAIN_PLAYWRIGHT || '/opt/fidia-playwright/node_modules/p
     if (req.method() === 'POST') {
       const body = req.postData() || '', name = p.split('/').pop();
       const ok = h['x-confirm-protected'] === '1' || body.includes('"confirm_protected":true');
+      if (phase === 'mission') {
+        out.mission_calls.push({ name, header: h['x-fidia-brain'] || null, sid: body.includes(SID), body: name === 'run' ? body : '' });
+        if (name === 'upload' && !ok) return json({ ok: false, confirm: true, error: 'Créneau protégé' });
+        if (name === 'run') return json({ ok: true, id: 1 });
+        return json({ ok: true, session_id: SID, added: [{ nom: 'egps.xlsx' }], errors: [], manifest: { count: 1, files: [{ nom: 'egps.xlsx', statut: 'lu', info: 'classeur Excel' }] } });
+      }
       out.calls.push({ name, header: h['x-fidia-brain'] || null, ok, sid: body.includes(SID), files: (body.match(/filename=/g) || []).length });
       if ((name === 'upload' || name === 'send') && !ok) return json({ ok: false, confirm: true, error: 'Créneau protégé' });
       if (name === 'send') answered = true;
@@ -67,6 +74,22 @@ const PW = process.env.BRAIN_PLAYWRIGHT || '/opt/fidia-playwright/node_modules/p
     window.fetch = real;
     return chat.lastBotText;
   });
+  // Bloc Mission : Joindre (tout format), pastilles partagées avec Carbon, session transmise au lancement.
+  phase = 'mission'; out.dialogsChat = out.dialogs;
+  await page.evaluate(() => setChatOpen(false));                // Mission reste accessible, chat fermé
+  page.setDefaultTimeout(8000);
+  out.missionAccept = await page.getAttribute('#mission-file-input', 'accept');
+  out.chatAccept = await page.getAttribute('#chat-file-input', 'accept');
+  await page.setInputFiles('#mission-file-input', [{ name: 'egps.xlsx', mimeType: 'application/octet-stream', buffer: Buffer.from('PK') }]);
+  await page.waitForFunction(() => document.getElementById('mission-files').textContent.includes('egps.xlsx'));
+  out.missionPills = await page.textContent('#mission-files');
+  out.chatPills = await page.textContent('#chat-files');
+  await page.fill('#prompt', 'Analyse le classeur'); await page.click('#run');
+  await page.waitForFunction(() => document.getElementById('status').textContent.length > 0);
+  await page.waitForTimeout(300);
+  const box = async (w, h) => { await page.setViewportSize({ width: w, height: h }); await page.waitForTimeout(150);
+    return page.evaluate(() => ({ x: document.documentElement.scrollWidth > innerWidth + 1, y: document.documentElement.scrollHeight > innerHeight + 1 })); };
+  out.overflowMission = [await box(390, 844), await box(1440, 900)];
   await browser.close();
   console.log(JSON.stringify(out));
 })().catch(e => { console.log(JSON.stringify({ fatal: String(e && e.stack || e) })); });
