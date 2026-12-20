@@ -81,12 +81,50 @@ main { display: grid; grid-template-columns: 1fr auto; min-height: 0; }
 #state .bar { padding: 6px 10px; }
 #state-text { margin: 0; padding: 10px; overflow: auto; flex: 1; font: 12px/1.5 var(--mono); white-space: pre-wrap; color: #c9ced8; }
 
+/* Chat flottant Carbon (RO) — overlay hors flux, fermé par défaut */
+#chat-open { padding: 4px 10px; font-size: 12px; border-color: var(--accent); color: var(--text); }
+#chat-overlay { position: fixed; right: 18px; bottom: 18px; z-index: 40; width: min(520px, calc(100vw - 24px));
+                height: min(600px, calc(100dvh - 36px)); min-width: 320px; min-height: 300px; max-width: calc(100vw - 16px);
+                max-height: calc(100dvh - 16px); resize: both; overflow: hidden; display: flex; flex-direction: column;
+                background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+                box-shadow: 0 18px 48px rgba(0, 0, 0, .55); }
+#chat-overlay[hidden] { display: none; }
+#chat-overlay.drag-over { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent), 0 18px 48px rgba(0, 0, 0, .55); }
+#chat-drag { display: flex; align-items: center; gap: 6px; padding: 8px 10px; border-bottom: 1px solid var(--line);
+             background: #12151c; cursor: move; user-select: none; flex-wrap: wrap; }
+#chat-drag .title { font-weight: 600; margin-right: auto; display: inline-flex; align-items: center; gap: 6px; }
+#chat-drag button, #chat-tools button, #chat-compose button { padding: 4px 8px; font-size: 12px; }
+#chat-voice-toggle.on { border-color: var(--ok); color: var(--ok); }
+#chat-mic.on { border-color: var(--accent); color: var(--accent); }
+#chat-log { flex: 1; min-height: 0; overflow: auto; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
+.chat-msg { padding: 8px 10px; border-radius: 8px; white-space: pre-wrap; word-break: break-word; font-size: 13px; line-height: 1.45;
+            border: 1px solid var(--line); background: var(--bg); }
+.chat-msg.user { align-self: flex-end; max-width: 88%; border-color: #3a4152; background: #1d222d; }
+.chat-msg.bot { align-self: stretch; }
+.chat-msg.err { color: var(--err); font: 12px/1.4 var(--mono); border-color: rgba(245, 158, 11, .35); }
+.chat-msg.sys { color: var(--muted); font-size: 12px; border-style: dashed; }
+#chat-files { display: flex; flex-wrap: wrap; gap: 4px 6px; padding: 6px 10px; border-top: 1px solid var(--line);
+              max-height: 82px; overflow: auto; font-size: 11.5px; color: var(--muted); }
+#chat-files[hidden] { display: none; }
+.chat-pill { padding: 2px 7px; border-radius: 999px; border: 1px solid var(--line); background: var(--bg); color: var(--text); }
+.chat-pill.ko { border-color: var(--err); color: var(--err); }
+#chat-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 6px 10px;
+              border-top: 1px solid var(--line); font-size: 12px; color: var(--muted); }
+#chat-tools .grow { flex: 1; }
+#chat-status { padding: 2px 10px 4px; font-size: 11.5px; color: var(--muted); }
+#chat-compose { display: flex; gap: 6px; padding: 6px 10px 10px; align-items: stretch; }
+#chat-input { flex: 1; min-height: 44px; max-height: 120px; resize: vertical; background: var(--bg);
+              border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; font-size: 13px; }
+#chat-compose .stack { display: flex; flex-direction: column; gap: 4px; }
+
 @media (max-width: 760px) {
   #mission { flex-direction: column; }
   #mission .btns { flex-direction: row; }
   main { grid-template-columns: 1fr; grid-template-rows: 1fr auto; }
   #state, #state[open] { width: auto; border-left: 0; border-top: 1px solid var(--line); max-height: 45vh; }
   #state:not([open]) summary { writing-mode: horizontal-tb; }
+  #chat-overlay { left: 8px; right: 8px; bottom: 8px; top: 8px; width: auto; height: auto; min-width: 0; resize: none; }
+  #chat-drag { cursor: default; }
 }
 @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } .chip.running .dot { animation: none; } }
 </style>
@@ -114,6 +152,7 @@ main { display: grid; grid-template-columns: 1fr auto; min-height: 0; }
   <button id="health" class="chip" type="button" aria-expanded="false" aria-controls="health-why"
           title="Santé du serveur et fraîcheur de la base Horizon">VPS/Base : …<span id="health-why" role="tooltip" hidden></span></button>
   <span id="work" class="chip" role="status" title="Agent de la console, robot de l'autopilote ou synchronisation GitHub"><i class="dot" aria-hidden="true"></i><span id="work-text">Travail : …</span></span>
+  <button id="chat-open" type="button" aria-expanded="false" aria-controls="chat-overlay" title="Ouvrir le chat Carbon (RO)">Chat Carbon (RO)</button>
   <span id="status" class="status" role="status" aria-live="polite">Prêt</span>
 </header>
 
@@ -144,6 +183,36 @@ main { display: grid; grid-template-columns: 1fr auto; min-height: 0; }
     </div>
   </details>
 </main>
+
+<div id="chat-overlay" role="dialog" aria-label="Chat Carbon RO" hidden>
+  <div id="chat-drag" title="Glisser pour déplacer la fenêtre">
+    <span class="title">Carbon <span class="badge ro">RO</span></span>
+    <button id="chat-voice-toggle" type="button" aria-pressed="false" title="Lecture vocale navigateur (muette par défaut)">Voix : OFF</button>
+    <button id="chat-voice-stop" type="button" title="Coupe-circuit immédiat (micro et synthèse vocale)">Stop voix</button>
+    <button id="chat-reset" type="button" title="Effacer la conversation et les fichiers déposés">Nouveau</button>
+    <button id="chat-close" type="button" aria-label="Fermer le chat">×</button>
+  </div>
+  <div id="chat-log" aria-live="polite">
+    <div class="chat-msg sys">Carbon lit seulement les dossiers de l’inventaire (secrets et bases masqués) et vos pièces jointes, sans rien modifier. Déposez des fichiers ou un .zip ici.</div>
+  </div>
+  <div id="chat-files" hidden></div>
+  <div id="chat-tools">
+    <label class="ctl" title="Applique le gabarit skills/prompt-architect/skill-prompt-architect.md"><input type="checkbox" id="chat-arch"> Prompt Architect</label>
+    <input id="chat-file-input" type="file" multiple hidden accept=".md,.txt,.json,.csv,.pdf,.docx,.png,.jpg,.jpeg,.webp,.gif,.zip">
+    <button id="chat-attach" type="button" title="Formats : md, txt, json, csv, pdf, docx, images, zip (20 Mo max)">Joindre</button>
+    <span class="grow"></span>
+    <button id="chat-to-mission" type="button" title="Copier le dernier prompt ou message dans la zone Mission (sans lancer)">Envoyer vers Mission</button>
+  </div>
+  <div id="chat-status" role="status">Prêt · voix muette par défaut</div>
+  <div id="chat-compose">
+    <button id="chat-mic" type="button" title="Dictée vocale du navigateur (fr-FR)">Micro</button>
+    <textarea id="chat-input" placeholder="Question ou idée à cadrer… (Ctrl+Entrée)" aria-label="Message Carbon"></textarea>
+    <div class="stack">
+      <button id="chat-send" class="primary" type="button">Envoyer</button>
+      <button id="chat-stop" type="button" disabled>Arrêter</button>
+    </div>
+  </div>
+</div>
 
 <script>
 'use strict';
@@ -324,6 +393,303 @@ $('out').addEventListener('scroll', () => {            // remonter dans la sorti
 });
 
 loadFolders().then(() => { poll(); pollHealth(); });
+
+/* ---------------- Chat flottant Carbon (RO) + ingestion + voix navigateur ---------------- */
+const chat = {
+  open: false, sid: localStorage.getItem('brain.chat_sid') || '', since: 0, jobId: 0,
+  running: false, uploading: false, poll: 0, shownEnd: -1, lastBotText: '', voiceOn: false, pollTimer: null,
+  recognition: null, listening: false, activeBotEl: null, activeErrEl: null,
+};
+const setChatStatus = t => { $('chat-status').textContent = t; };
+const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition || null;
+
+function stopVoice() {
+  try { if (window.speechSynthesis) window.speechSynthesis.cancel(); } catch {}
+  if (chat.recognition && chat.listening) {
+    try { chat.recognition.stop(); } catch {}
+  }
+  chat.listening = false;
+  $('chat-mic').classList.remove('on');
+  $('chat-mic').textContent = 'Micro';
+}
+
+function speak(text) {
+  if (!chat.voiceOn || !text || !window.speechSynthesis) return;
+  try {
+    window.speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text.slice(0, 1800));
+    u.lang = 'fr-FR';
+    const fr = (window.speechSynthesis.getVoices() || []).find(v => /^fr/i.test(v.lang));
+    if (fr) u.voice = fr;
+    window.speechSynthesis.speak(u);
+  } catch {}
+}
+
+function setVoice(on) {
+  chat.voiceOn = !!on;
+  $('chat-voice-toggle').textContent = chat.voiceOn ? 'Voix : ON' : 'Voix : OFF';
+  $('chat-voice-toggle').setAttribute('aria-pressed', String(chat.voiceOn));
+  $('chat-voice-toggle').classList.toggle('on', chat.voiceOn);
+  if (!chat.voiceOn) stopVoice();
+  setChatStatus(chat.voiceOn ? 'Voix activée (réponses lues en fr-FR, texte visible)' : 'Voix coupée (texte visible)');
+}
+
+function addChatMsg(text, cls) {
+  const el = document.createElement('div');
+  el.className = 'chat-msg ' + cls;
+  el.textContent = text;
+  const log = $('chat-log');
+  log.appendChild(el);
+  log.scrollTop = log.scrollHeight;
+  return el;
+}
+
+function renderChatFiles(manifest) {
+  const box = $('chat-files');
+  const files = (manifest && manifest.files) || [];
+  if (!files.length) { box.hidden = true; box.replaceChildren(); return; }
+  box.hidden = false;
+  box.replaceChildren(...files.map(f => {
+    const p = document.createElement('span');
+    p.className = 'chat-pill' + (f.statut === 'erreur' || f.statut === 'non_lu' ? ' ko' : '');
+    p.textContent = f.nom + ' (' + f.statut + ')';
+    p.title = (f.info || '') + (f.origine && f.origine !== 'direct' ? ' · ' + f.origine : '');
+    return p;
+  }));
+}
+
+async function refreshChatFiles() {
+  if (!chat.sid) { renderChatFiles(null); return; }
+  try {
+    const d = await api('chat/files?session_id=' + encodeURIComponent(chat.sid));
+    if (d.ok) renderChatFiles(d.manifest);
+  } catch {}
+}
+
+const CHAT_HEADERS = { 'X-Fidia-Brain': '1' };            // prouve que la demande vient de cette page
+const chatPost = (path, body) => api(path, {
+  method: 'POST', headers: { 'Content-Type': 'application/json', ...CHAT_HEADERS }, body: JSON.stringify(body || {}) });
+const keepSession = sid => { if (sid) { chat.sid = sid; localStorage.setItem('brain.chat_sid', sid); } };
+
+async function postChatFile(f, confirmed) {
+  const fd = new FormData();
+  if (chat.sid) fd.append('session_id', chat.sid);
+  fd.append('files', f, f.name);
+  const r = await fetch('api/chat/upload', { method: 'POST', body: fd,
+    headers: confirmed ? { ...CHAT_HEADERS, 'X-Confirm-Protected': '1' } : CHAT_HEADERS });
+  return r.json();
+}
+
+/* Un envoi par fichier, l'un après l'autre : la limite de 20 Mo vaut bien pour chaque fichier. */
+async function uploadChatFiles(fileList) {
+  const items = [...(fileList || [])];
+  if (!items.length) return;
+  if (chat.uploading) { setChatStatus('Import déjà en cours'); return; }
+  chat.uploading = true;
+  const added = [], errors = [];
+  let confirmed = false, manifest = null;
+  try {
+    for (const [i, f] of items.entries()) {
+      setChatStatus('Import ' + (i + 1) + '/' + items.length + '…');
+      if (f.size > 20 * 1024 * 1024) { errors.push(f.name + ' — plus de 20 Mo'); continue; }
+      let d = await postChatFile(f, confirmed);
+      if (d.confirm) {
+        if (!confirm(d.error + '\n\nImporter quand même ?')) { errors.push('import annulé (créneau protégé)'); break; }
+        confirmed = true;
+        d = await postChatFile(f, true);
+      }
+      if (d.ok) keepSession(d.session_id);
+      if (d.manifest) manifest = d.manifest;
+      added.push(...(d.added || []).map(x => x.nom));
+      errors.push(...(d.errors && d.errors.length ? d.errors.map(e => e.nom + ' — ' + e.error) : d.ok ? [] : [f.name + ' — ' + d.error]));
+    }
+    setChatStatus(manifest ? manifest.count + ' fichier(s) prêts en RO' : 'Import refusé');
+  } catch {
+    errors.push('erreur réseau pendant l’import');
+    setChatStatus('Erreur réseau pendant l’import');
+  } finally {
+    chat.uploading = false;
+  }
+  if (manifest) renderChatFiles(manifest);
+  if (added.length) addChatMsg('Fichier(s) importé(s) : ' + added.join(', '), 'sys');
+  if (errors.length) addChatMsg('Refus : ' + errors.join(' ; '), 'err');
+}
+
+async function pollChat() {
+  if (!chat.open) return;
+  const turn = ++chat.poll;                     // une seule boucle : une réponse en retard d'une ancienne boucle est ignorée
+  clearTimeout(chat.pollTimer);
+  try {
+    const d = await api('chat/output?since=' + chat.since);
+    if (turn !== chat.poll || !chat.open) return;
+    if (d.id !== chat.jobId || d.reset) {
+      chat.jobId = d.id; chat.activeBotEl = null; chat.activeErrEl = null;
+      if (d.id) chat.lastBotText = '';
+    }
+    for (const c of (d.chunks || [])) {
+      if (c.s === 'out') {
+        if (!chat.activeBotEl) chat.activeBotEl = addChatMsg('', 'bot');
+        chat.activeBotEl.textContent += c.t;
+        chat.lastBotText += c.t;
+      } else {
+        if (!chat.activeErrEl) chat.activeErrEl = addChatMsg('', 'err');
+        chat.activeErrEl.textContent += c.t;
+      }
+      const log = $('chat-log'); log.scrollTop = log.scrollHeight;
+    }
+    chat.since = d.next || 0;
+    chat.running = !!d.running;
+    $('chat-send').disabled = chat.running;
+    $('chat-stop').disabled = !chat.running;
+    if (chat.running) {
+      setChatStatus('Carbon réfléchit (RO)…');
+    } else if (chat.jobId && d.meta && d.meta.ended && chat.shownEnd !== chat.jobId) {
+      chat.shownEnd = chat.jobId;
+      const msg = d.meta.stopped ? 'Réponse arrêtée' : (d.meta.code === 0 ? 'Terminé (RO)' : 'Erreur (code ' + d.meta.code + ')');
+      setChatStatus(msg);
+      if (!d.meta.stopped && d.meta.code === 0 && chat.lastBotText.trim()) speak(chat.lastBotText.trim());
+    }
+  } catch {
+    if (turn !== chat.poll) return;
+    setChatStatus('Chat indisponible');
+  }
+  chat.pollTimer = setTimeout(pollChat, chat.running ? 700 : 2500);
+}
+
+function setChatOpen(on) {
+  chat.open = !!on;
+  $('chat-overlay').hidden = !chat.open;
+  $('chat-open').setAttribute('aria-expanded', String(chat.open));
+  if (chat.open) {
+    refreshChatFiles();
+    clearTimeout(chat.pollTimer);
+    pollChat();
+    $('chat-input').focus();
+  } else {
+    stopVoice();
+    clearTimeout(chat.pollTimer);
+  }
+}
+
+$('chat-open').onclick = () => setChatOpen(!chat.open);
+$('chat-close').onclick = () => setChatOpen(false);
+$('chat-voice-toggle').onclick = () => setVoice(!chat.voiceOn);
+$('chat-voice-stop').onclick = () => { stopVoice(); setChatStatus('Voix et micro coupés'); };
+
+$('chat-attach').onclick = () => $('chat-file-input').click();
+$('chat-file-input').onchange = e => { uploadChatFiles(e.target.files); e.target.value = ''; };
+
+const overlay = $('chat-overlay');
+overlay.addEventListener('dragover', e => { e.preventDefault(); overlay.classList.add('drag-over'); });
+overlay.addEventListener('dragleave', e => { if (e.target === overlay) overlay.classList.remove('drag-over'); });
+overlay.addEventListener('drop', e => {
+  e.preventDefault(); overlay.classList.remove('drag-over');
+  if (e.dataTransfer && e.dataTransfer.files) uploadChatFiles(e.dataTransfer.files);
+});
+
+$('chat-send').onclick = async () => {
+  const prompt = $('chat-input').value.trim();
+  if (!prompt || chat.running) { $('chat-input').focus(); return; }
+  stopVoice();
+  addChatMsg(prompt, 'user');
+  $('chat-input').value = '';
+  chat.poll++; clearTimeout(chat.pollTimer);     // suspend le sondage pendant l'envoi
+  chat.running = true; $('chat-send').disabled = true; $('chat-stop').disabled = false;
+  setChatStatus('Envoi à Carbon (RO)…');
+  try {
+    const msg = { prompt, session_id: chat.sid || null, prompt_architect: $('chat-arch').checked, follow: true };
+    let d = await chatPost('chat/send', msg);
+    if (d.confirm && confirm(d.error + '\n\nInterroger Carbon quand même ?')) d = await chatPost('chat/send', { ...msg, confirm_protected: true });
+    if (!d.ok) {
+      chat.running = false; $('chat-send').disabled = false; $('chat-stop').disabled = true;
+      addChatMsg(d.error || 'Refusé', 'err');
+      setChatStatus(d.error || 'Refusé');
+      pollChat();
+      return;
+    }
+    keepSession(d.session_id);
+    chat.since = 0; chat.lastBotText = ''; chat.activeBotEl = null; chat.activeErrEl = null;
+    clearTimeout(chat.pollTimer); pollChat();
+  } catch {
+    chat.running = false; $('chat-send').disabled = false; $('chat-stop').disabled = true;
+    setChatStatus('Serveur injoignable');
+    pollChat();
+  }
+};
+
+$('chat-stop').onclick = async () => {
+  stopVoice();
+  const d = await chatPost('chat/stop');
+  if (!d.ok) setChatStatus(d.error || 'Aucun tour en cours');
+};
+
+$('chat-reset').onclick = async () => {
+  stopVoice();
+  const d = await chatPost('chat/reset', { session_id: chat.sid || null });
+  if (!d.ok) { setChatStatus(d.error || 'Réinitialisation refusée'); return; }
+  keepSession(d.session_id);
+  chat.since = 0; chat.jobId = 0; chat.shownEnd = -1; chat.lastBotText = ''; chat.activeBotEl = null; chat.activeErrEl = null;
+  $('chat-log').replaceChildren();
+  addChatMsg('Nouvelle conversation Carbon RO.', 'sys');
+  renderChatFiles(null);
+  setChatStatus('Session réinitialisée');
+};
+
+$('chat-to-mission').onclick = () => {
+  const txt = (chat.lastBotText || $('chat-input').value || '').trim();
+  if (!txt) { setChatStatus('Aucun texte à copier vers Mission'); return; }
+  $('prompt').value = txt;
+  setChatOpen(false);
+  $('prompt').focus();
+  setStatus('Texte copié depuis Carbon dans Mission — vérifiez puis cliquez Lancer');
+};
+
+$('chat-mic').onclick = () => {
+  if (!SpeechRec) { setChatStatus('Dictée vocale absente sur ce navigateur (utilisez le clavier)'); return; }
+  if (chat.listening) { stopVoice(); setChatStatus('Dictée arrêtée'); return; }
+  try {
+    if (window.speechSynthesis) window.speechSynthesis.cancel();
+    const rec = new SpeechRec();
+    rec.lang = 'fr-FR'; rec.interimResults = false; rec.continuous = false;
+    rec.onstart = () => { chat.listening = true; $('chat-mic').classList.add('on'); $('chat-mic').textContent = 'Écoute…'; setChatStatus('Parlez maintenant…'); };
+    rec.onresult = e => {
+      const t = [...e.results].map(r => r[0] && r[0].transcript || '').join(' ').trim();
+      if (t) $('chat-input').value = ($('chat-input').value ? $('chat-input').value + ' ' : '') + t;
+      setChatStatus('Dictée ajoutée');
+    };
+    rec.onerror = e => { setChatStatus('Micro : ' + (e.error || 'erreur')); };
+    rec.onend = () => { chat.listening = false; $('chat-mic').classList.remove('on'); $('chat-mic').textContent = 'Micro'; };
+    chat.recognition = rec;
+    rec.start();
+  } catch {
+    setChatStatus('Impossible de démarrer le micro');
+  }
+};
+
+$('chat-input').addEventListener('keydown', e => {
+  if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !chat.running) $('chat-send').click();
+});
+
+/* Déplacement de la fenêtre flottante (desktop uniquement) */
+(() => {
+  const bar = $('chat-drag');
+  let drag = null;
+  bar.addEventListener('pointerdown', e => {
+    if (window.innerWidth <= 760 || e.target.closest('button')) return;
+    const r = overlay.getBoundingClientRect();
+    drag = { dx: e.clientX - r.left, dy: e.clientY - r.top, w: r.width, h: r.height };
+    overlay.style.right = 'auto'; overlay.style.bottom = 'auto';
+    overlay.style.left = r.left + 'px'; overlay.style.top = r.top + 'px';
+    bar.setPointerCapture(e.pointerId);
+  });
+  bar.addEventListener('pointermove', e => {
+    if (!drag) return;
+    const x = Math.max(8, Math.min(window.innerWidth - drag.w - 8, e.clientX - drag.dx));
+    const y = Math.max(8, Math.min(window.innerHeight - drag.h - 8, e.clientY - drag.dy));
+    overlay.style.left = x + 'px'; overlay.style.top = y + 'px';
+  });
+  bar.addEventListener('pointerup', () => { drag = null; });
+})();
 </script>
 </body>
 </html>

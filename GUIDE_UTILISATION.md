@@ -31,6 +31,27 @@ Adresse : https://fidia.cloud/brain/ (mot de passe habituel du serveur).
 4. **Carnet de bord · STATE.md** (panneau repliable à droite) : le `STATE.md` du dossier choisi. **Recharger**
    le relit ; il est aussi relu automatiquement à la fin d'une exécution.
 
+## Chat flottant Carbon (RO)
+
+Le bouton **Chat Carbon (RO)** dans la barre du haut ouvre une fenêtre flottante déplaçable et redimensionnable
+(fermée par défaut) pour analyser, cadrer une demande et préparer un prompt sans modifier le serveur :
+
+- **Confinement RO réel** : Carbon (`gemini-4-carbon-high`) voit seulement les dossiers de l'inventaire et vos pièces
+  jointes, en RO. Le reste du serveur, Docker, systemd, PostgreSQL et la console elle-même lui sont inaccessibles.
+- **Masqué dans l'inventaire** : clés et fichiers `.env`, bases de données, `.git`, `vault`, `userdb`, dossiers déclarés
+  sensibles dans `projects.yaml` (`var/`, `history/`, `data/`), sauvegardes et archives, et fichiers dont le contenu
+  ressemble à une clé. Ils paraissent vides à Carbon. Un mot de passe court écrit dans une note peut échapper au contrôle.
+- **Créneau 23:25–01:20** : une confirmation est demandée avant un message ou un dépôt de fichier.
+- **Pièces jointes et ZIP** : bouton **Joindre** ou glisser-déposer (`.md`, `.txt`, `.json`, `.csv`, `.pdf`, `.docx`,
+  images, `.zip`). Limites : 20 Mo par fichier/archive, 50 Mo décompressés et 200 fichiers par session, anti zip-slip
+  et anti zip-bomb, 500 Mo pour l'ensemble des conversations, purge automatique après 6 h sans activité.
+- **Prompt Architect** : la case coche l'injection du guide `skills/prompt-architect/skill-prompt-architect.md`
+  pour produire un prompt structuré en 6 points.
+- **Envoyer vers Mission** : copie la dernière réponse Carbon (ou votre brouillon) dans la zone Mission sans rien lancer.
+- **Voix navigateur** : **muette par défaut** (`Voix : OFF`). La réponse texte reste toujours visible. **Stop voix**
+  coupe immédiatement la synthèse vocale et le micro. (La dictée dépend du navigateur.)
+- **Nouveau** efface la conversation et supprime les fichiers déposés de la session.
+
 ## À savoir
 
 - Entre 23:25 et 01:20 (Paris), créneau des traitements de nuit, une confirmation est demandée avant de lancer.

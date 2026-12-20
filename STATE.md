@@ -1,5 +1,46 @@
 # Fidia Brain — STATE (mémoire de reprise de Brain lui-même)
 
+## Chat Carbon RO : corrections de l'audit — 2026-12-20 (ÉCRIT, NON REDÉMARRÉ, NON COMMITÉ)
+
+<!-- brain-chat-overlay-audit-20261220 -->
+
+[Claude Code] Audit à froid « BLOQUANT » puis corrections validées par Clément (`/srv/fidia-brain` seulement). Cette
+section remplace la description du verrou donnée dans la section suivante.
+
+- **`autopilot/chat_sandbox.py`** (nouveau) : enveloppe à liste blanche (`RootDirectory` vide, `DynamicUser`, inventaire et
+  pièces jointes en RO, secrets masqués, réseau local et privé coupé, réglages `agy` jetables, jeton copié en mémoire).
+  Une garde interne vérifie les verrous avant chaque lancement et refuse sinon. Secrets repérés par nom, par motif du
+  registre et par contenu (fichiers de 1 Mo au plus lus en entier) ; un secret remplacé pendant une réponse l'arrête.
+- **Pièges systemd 255 constatés** : `TemporaryFileSystem=/` est ignoré sans erreur ; avec `RootDirectory`,
+  `InaccessiblePaths` est sans effet sans le préfixe `+` ; `systemd-run` remplace `${…}` sans `--expand-environment=no` ;
+  `RestrictAddressFamilies=none` est refusé (lister les familles avec `~`).
+- **Ingestion** : tout ou rien, plafonds calculés sur le disque sous verrou, 500 Mo au total, PDF lus sans réseau ni
+  privilège, `manifeste.json` réservé, purge toutes les 30 min (jamais 23:25–01:20) selon l'activité réelle.
+- **Routes** : origine vérifiée, confirmation 23:25–01:20 (message et dépôt), un seul agent à la fois, mémoire conservée.
+- **Tests** : `test_chat_sandbox.py` (un test par contournement, vraie enveloppe), `test_chat_overlay.py`, `ui_chat_overlay.cjs`.
+- [ ] **Prochaine étape exacte** : Clément lit le second audit, puis décide du redémarrage différé de `fidia-brain` et du commit.
+
+## Chat flottant Carbon RO, ingestion ZIP & Prompt Architect — 2026-12-20T20:30+01:00 (ÉCRIT, NON REDÉMARRÉ, NON COMMITÉ)
+
+<!-- brain-chat-overlay-20261220 -->
+
+[Gemini] Implémentation de l'étape 2 validée par Clément (aucun commit, aucun push, aucun redémarrage de `fidia-brain`,
+`/srv/fidia-horizon` intact).
+
+- **Nouveaux** : `autopilot/chat_ingest.py` (réutilisation de `zip_import.py`, plafonds 20 Mo / 50 Mo / 200 fichiers,
+  `.md`/`.txt`/`.json`/`.csv`/`.pdf`/`.docx`/images/`.zip`, `manifeste.json`, purge 6 h), `tests/test_chat_overlay.py`,
+  lien symbolique `skills/prompt-architect/SKILL.md -> skill-prompt-architect.md`.
+- **Modifiés** : `app.py` (`CHAT_JOB` indépendant, Carbon `gemini-4-carbon-high` encapsulé `systemd-run`
+  `ProtectSystem=strict` + `PrivateTmp=yes` + `NoNewPrivileges=yes` + `InaccessiblePaths` systemd/dbus +
+  `--no-server` + sans `--dangerously-skip-permissions`, upload RO, routes `/api/chat/*`, lecture directe de
+  `skill-prompt-architect.md`), `index.html` (bouton + overlay flottant redimensionnable/déplaçable, drag-and-drop,
+  `Prompt Architect`, `Envoyer vers Mission`, voix Web Speech ON/OFF muette par défaut + coupe-circuit `Stop voix`),
+  `GUIDE_UTILISATION.md`.
+- **Essai réel du verrou RO Carbon** : `systemd-run ProtectSystem=strict` rejette `touch` dans `/srv`,
+  `/srv/fidia-horizon` et `/srv/fidia-brain` (`Read-only file system`), bloque `systemctl` ; `agy` lit avec
+  `read_file` et auto-refuse `run_command` et `write_file` (`permission_mode: request-review`).
+- Étape suivante : voir la section ci-dessus (corrections de l'audit).
+
 ## Tour de contrôle `brain-kiss-1.2` — 2026-12-20T19:22+01:00 (EN PRODUCTION, NON COMMITÉ)
 
 <!-- brain-kiss-12-20261220 -->
