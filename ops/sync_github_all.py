@@ -3,7 +3,8 @@
 
 Pour chaque projet actif du registre (`projects.yaml`) qui possède un dépôt Git ET un remote `origin` :
   1. scanne l'index (fichiers suivis) et les commits non poussés à la recherche de secrets
-     (jetons `AIza…`, `sk-…`, `pplx-…`, `ghp_…`, blocs `PRIVATE KEY`) et de fichiers sensibles
+     (jetons `AIza…`, `sk-…`, `pplx-…`, `ghp_…`, blocs `PRIVATE KEY` suivis d'un vrai corps de clé)
+     et de fichiers sensibles
      (`.env`, `*.db`, `*.sqlite*`, `*.pem`, `*.key` + motifs `sensitive_patterns` du registre) ;
   2. en cas de détection : bloque le push de CE projet et écrit une alerte dans le rapport ;
   3. sinon, si `auto_push: true` : `git push origin <branche>` des commits DÉJÀ validés.
@@ -44,8 +45,16 @@ SECRET_PATTERNS = {
     "clé OpenAI/Anthropic (sk-…)": re.compile(r"(?<![A-Za-z0-9_\-])s" + r"k-(?:ant-|proj-)?[A-Za-z0-9_\-]{20,}"),
     "clé Perplexity (pplx-…)": re.compile(r"pp" + r"lx-[A-Za-z0-9]{20,}"),
     "jeton GitHub (ghp_…)": re.compile(r"gh" + r"p_[A-Za-z0-9]{30,}"),
-    "clé privée (PRIVATE KEY)": re.compile(r"-----BEGIN [A-Z ]*PRIV" + r"ATE KEY-----"),
 }
+# Clé privée : l'en-tête seul (fixture de test, documentation) ne suffit PAS à bloquer. Il faut un vrai corps
+# de clé juste après : ≥ 40 caractères base64, en tolérant les sauts de ligne (réels ou échappés « \n ») et
+# les en-têtes PEM chiffrés (« Proc-Type: … », « DEK-Info: … »). Analyse multi-lignes (fichier ou ajout entier).
+PRIVATE_KEY_NAME = "clé privée (PRIVATE KEY)"
+PRIVATE_KEY_HEADER_RX = re.compile(r"-----BEGIN [A-Z ]*PRIV" + r"ATE KEY-----")
+_SEP = r"(?:\s|\\[nr])*"
+PRIVATE_KEY_RX = re.compile(PRIVATE_KEY_HEADER_RX.pattern + _SEP
+                            + r"(?:[A-Za-z][A-Za-z-]*:[^\n]*?(?:\n|\\n)" + _SEP + r")*"
+                            + r"[A-Za-z0-9+/=]{40,}")
 # Faux jetons manifestes des tests (« sk-test-… », « …-fake-… », « …dummy… ») : ignorés.
 # Volontairement étroit : un vrai jeton OpenAI/Anthropic/Google/GitHub ne contient jamais ces mots.
 PLACEHOLDER_RX = re.compile(r"(?i)^(?:s" + r"k-(?:ant-|proj-)?)?(?:test|fake|dummy|example|placeholder|xxxx)")
@@ -102,10 +111,18 @@ def path_is_sensitive(rel: str, patterns: list[str]) -> str | None:
     return None
 
 
+def has_private_key(text: str) -> bool:
+    """Vrai seulement si un en-tête `PRIVATE KEY` est suivi d'un vrai contenu de clé encodé."""
+    return any(not is_placeholder(m.group(0)) for m in PRIVATE_KEY_RX.finditer(text))
+
+
 def scan_text(text: str) -> list[str]:
-    """Types de secrets présents dans `text` (faux jetons de test manifestes exclus)."""
-    return [name for name, rx in SECRET_PATTERNS.items()
-            if any(not is_placeholder(m.group(0)) for m in rx.finditer(text))]
+    """Types de secrets présents dans `text` (faux jetons de test manifestes et en-têtes de clé nus exclus)."""
+    found = [name for name, rx in SECRET_PATTERNS.items()
+             if any(not is_placeholder(m.group(0)) for m in rx.finditer(text))]
+    if has_private_key(text):
+        found.append(PRIVATE_KEY_NAME)
+    return found
 
 
 def scan_index(path, patterns) -> list[str]:
@@ -127,7 +144,27 @@ def scan_index(path, patterns) -> list[str]:
                     hits.append(f"{parts[0]}:{parts[1]}")
         for h in hits[:20]:
             out.append(f"index : {name} dans `{h}`")
+    for h in _private_keys_in_index(path)[:20]:
+        out.append(f"index : {PRIVATE_KEY_NAME} dans `{h}`")
     return out
+
+
+def _private_keys_in_index(path) -> list[str]:
+    """Fichiers suivis contenant un en-tête de clé privée SUIVI d'un vrai corps de clé (`fichier:ligne`)."""
+    r = subprocess.run(["git", "-C", str(path), "grep", "--cached", "-I", "-l", "-E", "-e",
+                        PRIVATE_KEY_HEADER_RX.pattern], capture_output=True, text=True, errors="replace", timeout=120)
+    candidates = [x for x in r.stdout.splitlines() if x] if r.returncode in (0, 1) else \
+        [x for x in git(path, "ls-files", "-z").split("\0") if x]
+    hits = []
+    for rel in candidates:
+        blob = subprocess.run(["git", "-C", str(path), "show", f":{rel}"], capture_output=True, timeout=60).stdout
+        if b"\0" in blob[:8000]:
+            continue
+        text = blob.decode("utf-8", "replace")
+        for m in PRIVATE_KEY_RX.finditer(text):
+            if not is_placeholder(m.group(0)):
+                hits.append(f"{rel}:{text.count(chr(10), 0, m.start()) + 1}")
+    return hits
 
 
 def _grep_python(path, rx) -> list[str]:
@@ -158,12 +195,18 @@ def scan_commits(path, commits, patterns) -> list[str]:
                 out.append(f"commit {short} : ajoute le fichier sensible `{rel}` (motif `{pat}`)")
         diff = git(path, "show", "--format=", "--no-color", "--no-ext-diff", "--unified=0", c)
         current = "?"
+        added: dict[str, list[str]] = {}
         for line in diff.splitlines():
             if line.startswith("+++ "):
                 current = line[6:] if line.startswith("+++ b/") else line[4:]
             elif line.startswith("+") and not line.startswith("+++"):
+                added.setdefault(current, []).append(line[1:])
                 for name in scan_text(line):
-                    out.append(f"commit {short} : {name} dans `{current}`")
+                    if name != PRIVATE_KEY_NAME:
+                        out.append(f"commit {short} : {name} dans `{current}`")
+        for rel, lines in added.items():         # clé privée : en-tête + corps sur plusieurs lignes ajoutées
+            if has_private_key("\n".join(lines)):
+                out.append(f"commit {short} : {PRIVATE_KEY_NAME} dans `{rel}`")
     return out
 
 

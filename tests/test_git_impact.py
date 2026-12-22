@@ -29,7 +29,8 @@ FAKE_OPENAI = "s" + "k-" + "Zq8" * 12
 FAKE_GOOGLE = "AI" + "za" + "Sy" + "B7" * 17
 FAKE_PPLX = "pp" + "lx-" + "a1B2" * 10
 FAKE_GHP = "gh" + "p_" + "Q9w" * 13
-FAKE_PEM = "-----BEGIN RSA PRIV" + "ATE KEY-----"
+PEM_HEADER = "-----BEGIN RSA PRIV" + "ATE KEY-----"
+FAKE_PEM = PEM_HEADER + "\\n" + "MIIEowIBAAKCAQEA" + "q7Bz9Kp2" * 8     # en-tête + corps encodé (factice)
 
 
 class CreateProjectGitImpactTest(BrainTestCase):
@@ -205,6 +206,32 @@ class SyncGithubTest(BrainTestCase):
         self.commit(pdir, "tests/test_x.py", "CLE = 'sk-test-SECRET-1234567890'\nK = 'sk-fake-abcdefghijklmnopqrst'\n")
         self.assertEqual(self.run_sync("--dry-run"), 0)
         self.assertIn("SAIN", self.report.read_text())
+
+    def test_cle_privee_exige_un_vrai_corps_de_cle(self):
+        """Un en-tête `PRIVATE KEY` seul (fixture de test) ne bloque pas ; en-tête + corps encodé bloque."""
+        body = "MIIEowIBAAKCAQEA" + "q7Bz9Kp2" * 8
+        self.assertFalse(sync.has_private_key(PEM_HEADER))
+        self.assertFalse(sync.has_private_key(f'yes = [(b"{PEM_HEADER}", ".md")]'))
+        self.assertFalse(sync.has_private_key(PEM_HEADER + "\n" + "x" * 64))        # corps factice manifeste
+        self.assertTrue(sync.has_private_key(PEM_HEADER + "\n" + body + "\n" + body))
+        self.assertTrue(sync.has_private_key(PEM_HEADER + "\\n" + body))          # « \n » échappé (JSON)
+        self.assertTrue(sync.has_private_key(PEM_HEADER + "\nProc-Type: 4,ENCRYPTED\nDEK-Info: AES-128-CBC,AB12\n\n"
+                                             + body))
+        # dépôt : l'en-tête seul passe, dans un commit comme dans l'index
+        pdir = self.make_repo("entete-seul")
+        self.commit(pdir, "tests/test_x.py", f'yes = [(b"{PEM_HEADER}", ".md")]\n')
+        self.assertEqual(self.run_sync("--dry-run"), 0)
+        self.assertIn("SAIN", self.report.read_text())
+        # vraie clé sur plusieurs lignes ajoutées : bloquée (commit et index), sans recopier la valeur
+        pdir = self.make_repo("vraie-cle")
+        before = self.remote_head("vraie-cle")
+        self.commit(pdir, "deploy/id_rsa.txt", f"{PEM_HEADER}\n{body}\n{body}\n-----END RSA PRIV" + "ATE KEY-----\n")
+        self.assertEqual(self.run_sync("--project", "vraie-cle"), 1)
+        self.assertEqual(self.remote_head("vraie-cle"), before)
+        rep = self.report.read_text()
+        self.assertIn("commit", rep)
+        self.assertIn("index : clé privée (PRIVATE KEY) dans `deploy/id_rsa.txt:1`", rep)
+        self.assertNotIn(body, rep)
 
     def test_env_example_tolere(self):
         pdir = self.make_repo("exemple")

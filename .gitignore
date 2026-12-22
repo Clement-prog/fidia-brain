@@ -6,3 +6,9 @@ __pycache__/
 *.pyc
 *.bak*
 history/
+# Secrets : fichiers d'environnement et clés (jamais versionnés ; seul l'exemple est autorisé)
+.env
+.env.*
+!.env.example
+*.key
+*.pem
